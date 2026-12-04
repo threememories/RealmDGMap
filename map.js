@@ -511,7 +511,7 @@
       // rivers and roads join the centres of neighbouring squares that have them
       ['road', 'river'].forEach(function (kind) {
         F.rooms.forEach(function (r) {
-          if (!has(r, kind)) return;
+          if (!has(r, kind) || UNEXPLORED[r.status]) return;
           var x = (r.x - F.minX) * res, y = (r.y - F.minY) * res, c = res / 2, linked = 0;
           g.save(); lineStyle(g, kind, res);
           Object.keys(DELTA).forEach(function (s) {
@@ -544,7 +544,14 @@
     }
     g.restore();
   }
+  var UNEXPLORED = { laid_out: 1, not_built: 1 };
   function paintGround(g, r, x, y, s) {
+    if (UNEXPLORED[r.status]) {
+      g.fillStyle = '#ffffff'; g.fillRect(x, y, s, s);
+      if (s >= 30) { g.fillStyle = '#555'; g.font = 'bold ' + Math.round(s * 0.13) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('Not', x + s / 2, y + s * 0.5); g.fillText('explored', x + s / 2, y + s * 0.66); }
+      return;
+    }
     var t = r.terrain || 'grass', base = TERRAIN[t] || TERRAIN.grass;
     var col = r.ground ? mix(base, r.ground, GROUND_MIX) : base;
     g.fillStyle = col; g.fillRect(x, y, s, s);
@@ -592,6 +599,7 @@
     g.restore();
   }
   function paintFeatures(g, r, x, y, s) {
+    if (UNEXPLORED[r.status]) return;
     var R = rng((parseInt(r.id, 10) || 3) + 99);
     if (has(r, 'lake')) { g.fillStyle = TERRAIN.water; g.beginPath(); g.ellipse(x + s * 0.55, y + s * 0.55, s * 0.26, s * 0.17, -0.3, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = Math.max(1, s / 40); g.stroke(); }
     if (has(r, 'mountains') && r.terrain !== 'town') { mountain(g, x + s * 0.3, y + s * 0.55, s * 0.28); mountain(g, x + s * 0.65, y + s * 0.6, s * 0.22); }
