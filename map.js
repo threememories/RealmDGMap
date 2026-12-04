@@ -3,7 +3,7 @@
   Mounts into every element with the attribute data-realm-map, e.g.
     <div data-realm-map data-src="map_data.json" data-thumbs="thumbs/"></div>
   Options (data-* attributes on that element, all optional):
-    data-src        URL of map_data.json                     (default "map_data.json")
+    data-src        URL of map_data.json. Leave it out to use map_data.js (works offline, from file://)
     data-thumbs     folder holding {room_id}.jpg thumbnails  (default "thumbs/")
     data-thumb-ext  thumbnail file extension                 (default ".jpg")
     data-map        map to open first                        (default "overworld")
@@ -78,9 +78,15 @@
     root.classList.add('rm');
     root.textContent = 'Loading map…';
     var self = this;
+    // map_data.js (loaded by a <script> tag) works offline from file://; otherwise fetch the JSON
+    var bundled = root.getAttribute('data-src') ? null : window.REALM_MAP_DATA;
+    if (bundled) { setTimeout(function () { self.data = bundled; self.build(); }, 0); return; }
     fetch(this.src).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { self.data = d; self.build(); })
-      .catch(function (e) { root.textContent = 'Could not load ' + self.src + ' (' + e.message + ')'; });
+      .catch(function (e) {
+        root.textContent = 'Could not load ' + self.src + ' (' + e.message + ').' +
+          (location.protocol === 'file:' ? ' To open the map straight from disk, include map_data.js with a <script> tag before map.js.' : '');
+      });
   }
 
   RealmMap.prototype.placeholder = function () {

@@ -7,17 +7,15 @@ It is a plain static site with **zero dependencies**: no build step, no framewor
 * `index.html` is the viewer page.
 * `map.js` and `map.css` are the viewer itself (vanilla JavaScript, functional CSS only).
 * `map_data.json` holds all the map data, keyed by map ID.
+* `map_data.js` is the same data as a script, so the map opens offline from disk.
 * `thumbs/` holds room screenshots as `{room_id}.jpg`.
 * `CHANGELOG.md` explains how this dataset was merged and lists known conflicts.
 
 ## Run it
 
-Browsers won't `fetch()` a JSON file from `file://`, so serve the folder:
+Download or clone the repo and **double-click `index.html`**. It works offline, straight from disk, in any modern browser. You don't need a web server, Python, Node or an internet connection.
 
-```
-python3 -m http.server 8000
-# then open http://localhost:8000/
-```
+This works because `map_data.js` holds the same data as `map_data.json`, wrapped in a script tag (`window.REALM_MAP_DATA = {...};`), so the browser can load it from `file://`.
 
 **GitHub Pages:** go to Settings → Pages, choose "Deploy from a branch", pick `main` and `/ (root)`. The `.nojekyll` file is already there.
 
@@ -40,11 +38,12 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 <iframe src="https://YOURNAME.github.io/RealmDGMap/#/overworld" style="width:100%;height:800px;border:0"></iframe>
 ```
 
-**Option 2: inline.** Copy `map.js`, `map.css`, `map_data.json` and `thumbs/` to your site, then:
+**Option 2: inline.** Copy `map.js`, `map.css`, `map_data.js` and `thumbs/` to your site, then:
 
 ```html
 <link rel="stylesheet" href="/realm/map.css">
-<div data-realm-map data-src="/realm/map_data.json" data-thumbs="/realm/thumbs/" style="height:800px"></div>
+<div data-realm-map data-thumbs="/realm/thumbs/" style="height:800px"></div>
+<script src="/realm/map_data.js"></script>
 <script src="/realm/map.js"></script>
 ```
 
@@ -52,7 +51,7 @@ Options are set with `data-*` attributes on the container:
 
 | attribute | default | meaning |
 |---|---|---|
-| `data-src` | `map_data.json` | URL of the data file |
+| `data-src` | (none) | URL of a JSON data file to fetch instead of using `map_data.js` (needs a web server) |
 | `data-thumbs` | `thumbs/` | folder of room thumbnails |
 | `data-thumb-ext` | `.jpg` | thumbnail file extension |
 | `data-map` | `overworld` | map to open first |
@@ -103,7 +102,7 @@ Save a screenshot of a room as `thumbs/{room_id}.jpg`, for example `thumbs/5014.
 
 ## Adding or editing rooms
 
-Edit `map_data.json`. Find the map under `maps.{map_id}.rooms` and add or change a room keyed by its room number. Keep `x`/`y` on the grid, set `walls` for all four sides, and add `connections` for anything that isn't a plain side-by-side passage. A dungeon needs `floors` listing each floor ID and its label. New maps go under `maps` with a new ID.
+Edit `map_data.json`, then make the same change in `map_data.js`. That file is just `window.REALM_MAP_DATA = ` followed by the JSON and a closing `;`, so you can also rebuild it by pasting the whole JSON in after that prefix. In `map_data.json`, find the map under `maps.{map_id}.rooms` and add or change a room keyed by its room number. Keep `x`/`y` on the grid, set `walls` for all four sides, and add `connections` for anything that isn't a plain side-by-side passage. A dungeon needs `floors` listing each floor ID and its label. New maps go under `maps` with a new ID.
 
 ## JSON schema
 
