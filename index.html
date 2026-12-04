@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Realm: interactive map</title>
+<link rel="stylesheet" href="map.css">
+<!-- Add your own theme stylesheet here, after map.css. See README.md, "Styling". -->
+<style>
+  /* page shell only: make the map fill the window */
+  html, body { height: 100%; margin: 0; }
+  body { padding: 8px; box-sizing: border-box; }
+  #realm-map { height: calc(100vh - 16px); }
+</style>
+</head>
+<body>
+<div id="realm-map" data-realm-map data-src="map_data.json" data-thumbs="thumbs/"></div>
+<noscript>This map needs JavaScript. The raw data is in <a href="map_data.json">map_data.json</a>.</noscript>
+<script src="map.js"></script>
+</body>
+</html>

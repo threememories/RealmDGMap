@@ -1,0 +1,90 @@
+/*
+  Realm Map: functional CSS only.
+  Layout, borders, positioning and visibility. No colours, fonts or themes on purpose:
+  add your own stylesheet after this one (see README.md, "Styling").
+*/
+.rm { --rm-tile: 52px; --rm-wall: 3px; --rm-open: 1px; display: grid;
+      grid-template-columns: 1fr 220px; grid-template-rows: auto 1fr; gap: 8px; height: 100%; min-height: 480px; box-sizing: border-box; }
+.rm *, .rm *::before, .rm *::after { box-sizing: border-box; }
+.rm-header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.rm-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.rm-dungeon { display: flex; flex-wrap: wrap; gap: 12px; width: 100%; }
+.rm-dungeon[hidden] { display: none; }
+.rm-dungeon-info { flex: 1 1 320px; }
+.rm-dungeon-info dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+.rm-dungeon-info dd { margin: 0; }
+.rm-monsters { flex: 0 1 360px; border: 1px solid; padding: 6px; max-height: 180px; overflow: auto; }
+.rm-monsters ul { margin: 0; padding-left: 18px; }
+.rm-floornav { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+
+.rm-viewport { overflow: auto; border: 1px solid; position: relative; cursor: grab; min-height: 300px; }
+.rm-viewport.rm-dragging { cursor: grabbing; user-select: none; }
+.rm-floor { padding: 8px; }
+.rm-floor > h3 { margin: 4px 0 8px; }
+.rm-gridwrap { position: relative; display: inline-block; }
+.rm-grid { display: grid; grid-auto-rows: var(--rm-tile); grid-auto-columns: var(--rm-tile); position: relative; }
+
+/* tiles */
+.rm-tile { position: relative; width: var(--rm-tile); height: var(--rm-tile); overflow: visible; cursor: pointer;
+           border-style: dotted; border-width: var(--rm-open); }
+.rm-tile[data-n="wall"] { border-top: var(--rm-wall) solid; }
+.rm-tile[data-s="wall"] { border-bottom: var(--rm-wall) solid; }
+.rm-tile[data-e="wall"] { border-right: var(--rm-wall) solid; }
+.rm-tile[data-w="wall"] { border-left: var(--rm-wall) solid; }
+.rm-tile[data-n="open_not_explored"] { border-top: var(--rm-open) dashed; }
+.rm-tile[data-s="open_not_explored"] { border-bottom: var(--rm-open) dashed; }
+.rm-tile[data-e="open_not_explored"] { border-right: var(--rm-open) dashed; }
+.rm-tile[data-w="open_not_explored"] { border-left: var(--rm-open) dashed; }
+.rm-tile.rm-flash { outline: 4px solid; outline-offset: -4px; z-index: 3; }
+.rm-num { position: absolute; top: 1px; left: 2px; font-size: 9px; line-height: 1; pointer-events: none; }
+.rm-icons { position: absolute; left: 2px; right: 2px; bottom: 2px; display: flex; flex-wrap: wrap; gap: 1px;
+            font-size: 11px; line-height: 1; pointer-events: none; }
+.rm-icon svg { width: 12px; height: 12px; display: block; }
+.rm-markers { position: absolute; top: 1px; right: 1px; max-width: 70%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px; z-index: 2; }
+.rm-marker { background: Canvas; color: CanvasText; font: inherit; font-size: 9px; line-height: 1; padding: 1px 2px; border: 1px solid; cursor: pointer; min-width: 12px; text-align: center; }
+
+/* edge features: doors, one-way arrows, barriers */
+.rm-edge { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center;
+           font-size: 10px; line-height: 1; pointer-events: none; }
+.rm-edge.n { top: -6px; left: 50%; transform: translateX(-50%); }
+.rm-edge.s { bottom: -6px; left: 50%; transform: translateX(-50%); }
+.rm-edge.e { right: -6px; top: 50%; transform: translateY(-50%); }
+.rm-edge.w { left: -6px; top: 50%; transform: translateY(-50%); }
+.rm-edge.rm-door.n, .rm-edge.rm-door.s { width: 16px; height: 8px; border: 2px solid; }
+.rm-edge.rm-door.e, .rm-edge.rm-door.w { width: 8px; height: 16px; border: 2px solid; }
+
+/* dashed connection lines (teleports, warps, levers) */
+.rm-links { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 1; }
+.rm-links line { stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+
+/* legend */
+.rm-legend { overflow: auto; border: 1px solid; padding: 6px; font-size: 12px; }
+.rm-legend ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.rm-legend li { display: flex; gap: 6px; align-items: center; margin: 2px 0; }
+.rm-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+.rm-facts dd { margin: 0; }
+/* system colours (Canvas/CanvasText) are used only where a layer must hide what is under it */
+.rm-legend .rm-swatch[data-legend] { height: 14px; border: 1px dotted; }
+.rm-legend .rm-swatch[data-legend="wall"] { border-top: var(--rm-wall) solid; }
+.rm-legend .rm-swatch[data-legend="open_not_explored"] { border-top: 1px dashed; }
+.rm-legend .rm-swatch { width: 22px; height: 16px; flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center; }
+
+/* hover preview */
+.rm-tooltip { background: Canvas; color: CanvasText; position: fixed; z-index: 1000; pointer-events: none; border: 1px solid; padding: 4px; max-width: 260px; }
+.rm-tooltip[hidden] { display: none; }
+.rm-tooltip img { display: block; width: 240px; height: 150px; object-fit: cover; }
+
+/* click popup */
+.rm-modal { position: fixed; inset: 0; z-index: 1001; display: flex; align-items: center; justify-content: center; }
+.rm-modal[hidden] { display: none; }
+.rm-modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); }
+.rm-modal-box { background: Canvas; color: CanvasText; position: relative; width: min(760px, 94vw); max-height: 90vh; overflow: auto; border: 1px solid; padding: 12px; }
+.rm-modal-close { position: absolute; top: 6px; right: 6px; }
+.rm-modal-thumb { float: left; width: 220px; height: 140px; object-fit: cover; margin: 0 12px 8px 0; border: 1px solid; }
+.rm-modal h2 { margin: 0 0 4px; }
+.rm-modal section { clear: both; margin-top: 10px; }
+.rm-modal table { border-collapse: collapse; width: 100%; }
+.rm-modal th, .rm-modal td { border: 1px solid; padding: 2px 6px; text-align: left; vertical-align: top; }
+.rm-modal ul { margin: 2px 0; padding-left: 18px; }
+
+@media (max-width: 760px) { .rm { grid-template-columns: 1fr; } .rm-legend { max-height: 200px; } }

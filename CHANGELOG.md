@@ -1,0 +1,24 @@
+# Changelog
+
+## 2026-12-04: first release
+
+* 46 maps: the overworld, 39 dungeons, and 6 places with no layout yet. 7,055 rooms in total.
+* Overworld walls, edge warps (walking off a side takes you somewhere other than the neighbouring square), and 37 dungeon entrances.
+* 180 building interiors (shops, taverns, guilds and so on), each listed on the overworld square you enter it from, with the store name, keeper, what it sells and the NPCs inside.
+* Room objects (signs, fountains, doors, torches, chests, altars and similar), NPCs, and monsters for each dungeon and overworld region.
+* Combat rules for each room: safe, creatures only, PvP, or free-for-all.
+* Rooms that were drawn from an old fan map and not yet confirmed in game are marked "Laid out".
+
+### Known conflicts to check in game
+
+* **Room 27088 (The Maze Entrance)** is both an overworld square and the first room of The Maze. It appears in both maps, and the overworld tile links into The Maze.
+* **Room 5025** is shown as *East Leinster*. It may also be called *The Gilded Gamble*, which is probably the building on that square.
+* **38 dungeon exits** are disputed: the room may have an opening on a side the map draws as a wall, or the exit may lead to a different room. The map shows the layout as walked. Rooms to check:
+  * Tor's Crypt (11), e.g. 33020 north (33040 or 33021)
+  * The Dark Gauntlet (7), e.g. 34606 west, 34625 south, 34626 west
+  * Holy Caves (6), e.g. 34051 east and 34052 west, 34053 south
+  * Faery Caverns (5), e.g. 36010 east, 36011 west (36013 or 36010), 36018 north (36007 or 36019)
+  * The Barracks (2): 118 north and 34900 south
+  * Enid's Safe Haven (2): 35031 south and 35032 north
+  * Test of the Soul (2): 886 west and 34700 east
+  * The Anvil 37611 north, Imp Haven 37402 south, Wen Clothing Cellar 33108 south (33109 or 33110)
