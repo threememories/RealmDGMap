@@ -23,7 +23,8 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 
 ## Using the map
 
-* **Pan:** drag the map, or scroll. **Zoom:** the − / + buttons.
+* **Pan:** drag the map, or scroll. **Zoom:** the mouse wheel (zooms around the cursor), or the − / + buttons. Zoomed far out, room numbers and icons hide so the map reads like a map.
+* **Terrain:** every square is painted by what its room looks like in the game: grassland, forest, hills, desert, dunes, snow, swamp, wasteland, town, lake, cave, and sea around the land, with rivers, roads, buildings, mountains, temples, ruins and dungeon entrances drawn on top.
 * **Hover** a tile to see a floating thumbnail preview.
 * **Click** a tile to open the room popup. It shows the thumbnail, name and number, stores and NPCs (including the buildings you can enter from that square), monsters, room objects grouped by type, exits and links, notes, and an **Enter dungeon** button when the room has a dungeon entrance.
 * **Letter markers** (A, B, C…) in a tile's top-right corner pair up stairs and portals between floors. Click one to jump to its other end.
@@ -55,6 +56,7 @@ Options are set with `data-*` attributes on the container:
 | `data-thumbs` | `thumbs/` | folder of room thumbnails |
 | `data-thumb-ext` | `.jpg` | thumbnail file extension |
 | `data-map` | `overworld` | map to open first |
+| `data-terrain` | on | set to `off` for plain, unpainted tiles |
 | `data-hash` | on | set to `off` so the viewer doesn't read or write the page URL hash (useful when embedding more than one map) |
 
 Every container on the page with `data-realm-map` becomes its own map. `window.RealmMap` is exposed if you want to create one from script (`new RealmMap(element)`).
@@ -89,6 +91,14 @@ Example theme:
 .rm-tile:hover { background: #fff7c2; }
 .rm-links line.rm-link-teleport { stroke: purple; }
 ```
+
+**Terrain colours:** the painted map uses a built-in palette. Override any colour before `map.js` loads:
+
+```html
+<script>window.REALM_MAP_TERRAIN = { forest: '#2e5a2a', sea: '#1d4f7a', road: '#a0703a' };</script>
+```
+
+Keys: `sea grass forest hills desert dunes snow swamp town wasteland water cave temple river road roof wall tree mountain peak ink`. Each square's colour is blended with its room's own ground colour (`ground` in the data), so neighbouring squares vary naturally.
 
 **Custom icons:** in-tile icons are text glyphs by default. To replace any of them with SVG, define this before `map.js` loads:
 
@@ -150,6 +160,9 @@ Edit `map_data.json`, then make the same change in `map_data.js`. That file is j
           "region": "Leinster", "square": "R38C60", "directions": "...",   // overworld only
           "area": "Upper halls",            // optional named part of a dungeon
           "status": "verified|explored|reexplore|laid_out|not_built",
+          "terrain": "grass|forest|hills|desert|dunes|snow|swamp|wasteland|town|water|cave|temple",
+          "ground": "#8a9a5b",              // average ground colour of the room's picture
+          "features": ["river", "road", "lake", "coast", "mountains", "buildings", "temple", "ruins", "dungeon"],
           "combat": "safe|monsters|pvp|free_for_all",
           "exits": { "north": "36005", ... },             // side-by-side neighbours you can walk to
           "walls": { "north": "wall|open|door|open_not_explored", ... },

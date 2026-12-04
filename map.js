@@ -50,6 +50,7 @@
     'lever', 'button', 'riddle_chest', 'chest', 'npc', 'store', 'sign', 'altar', 'fountain', 'sarcophagus',
     'creature_cage', 'torch', 'door', 'skull', 'bone_pile', 'fire', 'stand', 'bed', 'mushroom', 'tent', 'stool'];
   var MAX_ICONS = 5;
+  var ZOOM_MIN = 8, ZOOM_MAX = 160;
   var SIDES = { north: 'n', south: 's', east: 'e', west: 'w' };
   var DELTA = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
   var LINE_TYPES = { teleport: 1, passage: 1, trapdoor: 1, stairs_up: 1, stairs_down: 1, door: 1, open_passage: 1 };
@@ -74,6 +75,8 @@
     this.thumbs = root.getAttribute('data-thumbs') || 'thumbs/';
     this.ext = root.getAttribute('data-thumb-ext') || '.jpg';
     this.useHash = root.getAttribute('data-hash') !== 'off';
+    this.terrainOn = root.getAttribute('data-terrain') !== 'off';
+    if (this.terrainOn) root.classList.add('rm-textured');
     this.first = root.getAttribute('data-map') || 'overworld';
     root.classList.add('rm');
     root.textContent = 'Loading map…';
@@ -113,7 +116,7 @@
     this.backBtn = el('button', { type: 'button', class: 'rm-back', text: 'Back to Overworld', onclick: function () { self.backToOverworld(); } });
     this.search = el('input', { type: 'search', class: 'rm-search', placeholder: 'Room # or name', 'aria-label': 'Find a room' });
     this.search.addEventListener('keydown', function (e) { if (e.key === 'Enter') self.find(this.value); });
-    var zoomIn = el('button', { type: 'button', text: '+', title: 'Zoom in', onclick: function () { self.zoom(1.25); } });
+    var zoomIn = el('button', { type: 'button', text: '+', title: 'Zoom in (or use the mouse wheel)', onclick: function () { self.zoom(1.25); } });
     var zoomOut = el('button', { type: 'button', text: '−', title: 'Zoom out', onclick: function () { self.zoom(0.8); } });
     this.title = el('h2', { class: 'rm-title' });
     this.dungeon = el('div', { class: 'rm-dungeon', hidden: '' });
@@ -157,18 +160,63 @@
       el('li', null, [sw('', { html: '<svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke="currentColor" stroke-dasharray="5 4"/></svg>' }), 'Teleport / warp / lever link']),
       el('li', null, [sw('', null, [el('span', { class: 'rm-marker', text: 'A' })]), 'Matching letters: stairs or portal to the other floor (click to jump)'])
     ]);
-    return el('aside', { class: 'rm-legend' }, [el('h3', { text: 'Legend' }), lines, el('h4', { text: 'Room props' }), props]);
+    var terr = null;
+    if (this.terrainOn) {
+      var TL = [['grass', 'Grassland'], ['forest', 'Forest'], ['hills', 'Hills'], ['desert', 'Desert'], ['dunes', 'Dunes'], ['snow', 'Snow'],
+        ['swamp', 'Swamp'], ['wasteland', 'Wasteland'], ['town', 'Town'], ['water', 'Lake / water'], ['sea', 'Sea'], ['cave', 'Cave / dungeon']];
+      terr = el('ul', null, TL.map(function (t) { return el('li', null, [el('span', { class: 'rm-swatch', style: 'background:' + TERRAIN[t[0]] + ';border:1px solid rgba(0,0,0,.3)' }), t[1]]); })
+        .concat([el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="22" height="10"><path d="M1 7 Q8 1 12 5 T21 3" stroke="' + TERRAIN.river + '" stroke-width="3" fill="none"/></svg>' }), 'River']),
+          el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="' + TERRAIN.road + '" stroke-width="2.5" stroke-dasharray="4 2"/></svg>' }), 'Road']),
+          el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="16" height="14"><path d="M1 7 L8 1 L15 7 Z" fill="' + TERRAIN.roof + '"/><rect x="3" y="7" width="10" height="6" fill="' + TERRAIN.wall + '" stroke="#555"/></svg>' }), 'Buildings']),
+          el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="18" height="14"><path d="M1 13 L9 1 L17 13 Z" fill="' + TERRAIN.mountain + '"/><path d="M6 5.5 L9 1 L12 5.5 Z" fill="#fff"/></svg>' }), 'Mountains']),
+          el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="16" height="12"><path d="M2 11 L2 7 A6 6 0 0 1 14 7 L14 11 Z" fill="#1b1612" stroke="#7a6f62"/></svg>' }), 'Dungeon entrance'])]));
+    }
+    return el('aside', { class: 'rm-legend' }, [el('h3', { text: 'Legend' }), terr ? el('h4', { text: 'Terrain' }) : null, terr, el('h4', { text: 'Walls & links' }), lines, el('h4', { text: 'Room props' }), props]);
   };
 
-  RealmMap.prototype.zoom = function (f) {
-    var cur = parseFloat(getComputedStyle(this.root).getPropertyValue('--rm-tile')) || 52;
-    var n = Math.max(24, Math.min(140, Math.round(cur * f)));
+  RealmMap.prototype.tileSize = function () {
+    return parseFloat(getComputedStyle(this.root).getPropertyValue('--rm-tile')) || 52;
+  };
+  // zoom by factor f, keeping the point under (cx, cy) (client coords) still; buttons zoom on the centre
+  RealmMap.prototype.zoom = function (f, cx, cy) {
+    var v = this.viewport, vr = v.getBoundingClientRect();
+    if (cx == null) { cx = vr.left + vr.width / 2; cy = vr.top + vr.height / 2; }
+    var cur = this.tileSize();
+    var n = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cur * f));
+    if (Math.abs(n - cur) < 0.01) return;
+    // anchor on the grid of the floor under the cursor
+    var F = null, k;
+    for (k in this.floorEls) { var r = this.floorEls[k].grid.getBoundingClientRect(); if (!F || (cy >= r.top && cy <= r.bottom)) F = this.floorEls[k]; }
+    var before = F ? F.grid.getBoundingClientRect() : vr;
+    var gx = (cx - before.left) / cur, gy = (cy - before.top) / cur;
+    this.setTile(n);
+    var after = F ? F.grid.getBoundingClientRect() : vr;
+    v.scrollLeft += after.left + gx * n - cx;
+    v.scrollTop += after.top + gy * n - cy;
+    this.scheduleRedraw();
+  };
+  RealmMap.prototype.setTile = function (n) {
     this.root.style.setProperty('--rm-tile', n + 'px');
-    this.drawLines();
+    this.root.style.setProperty('--rm-wall', Math.max(1, Math.min(3, n / 16)) + 'px');
+    this.root.classList.toggle('rm-far', n < 34);
+    this.root.classList.toggle('rm-very-far', n < 18);
+    if (this.mapId) (this.zooms = this.zooms || {})[this.mapId] = n;
+  };
+  RealmMap.prototype.scheduleRedraw = function () {
+    var self = this;
+    if (this._redraw) cancelAnimationFrame(this._redraw);
+    this._redraw = requestAnimationFrame(function () { self._redraw = null; self.drawLines(); self.drawTerrain(); });
   };
 
   RealmMap.prototype.enablePan = function () {
     var v = this.viewport, down = null, self = this;
+    v.addEventListener('wheel', function (e) {
+      if (e.shiftKey) return;                 // shift + wheel still scrolls sideways
+      e.preventDefault();
+      var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      self.hideTip();
+      self.zoom(Math.exp(-dy * 0.0015), e.clientX, e.clientY);
+    }, { passive: false });
     v.addEventListener('pointerdown', function (e) {
       if (e.button !== 0 || e.target.closest('.rm-marker')) return;
       down = { x: e.clientX, y: e.clientY, l: v.scrollLeft, t: v.scrollTop, moved: false };
@@ -243,6 +291,7 @@
   RealmMap.prototype.render = function (mapId) {
     var self = this, m = this.data.maps[mapId];
     this.mapId = mapId; this.map = m; this.tiles = {}; this.floorEls = {};
+    this.setTile((this.zooms || {})[mapId] || (m.kind === 'overworld' ? 44 : 52));
     this.select.value = mapId;
     this.root.setAttribute('data-map-kind', m.kind);
     this.backBtn.hidden = m.kind === 'overworld';
@@ -266,16 +315,17 @@
       var grid = el('div', { class: 'rm-grid', style: 'grid-template-columns:repeat(' + (maxX - minX + 1) + ',var(--rm-tile));grid-template-rows:repeat(' + (maxY - minY + 1) + ',var(--rm-tile))' });
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('class', 'rm-links');
-      var wrap = el('div', { class: 'rm-gridwrap' }, [grid, svg]);
+      var canvas = self.terrainOn ? el('canvas', { class: 'rm-terrain', 'aria-hidden': 'true' }) : null;
+      var wrap = el('div', { class: 'rm-gridwrap' }, [canvas, grid, svg]);
       var label = m.kind === 'overworld' ? null : (labels[fid] || ('Floor ' + fid));
       var sec = el('section', { class: 'rm-floor', 'data-floor': fid, id: 'rm-' + mapId + '-floor-' + fid }, [label ? el('h3', { text: label }) : null, wrap]);
-      self.floorEls[fid] = { sec: sec, grid: grid, svg: svg, minX: minX, minY: minY, rooms: rs };
+      self.floorEls[fid] = { sec: sec, grid: grid, svg: svg, canvas: canvas, minX: minX, minY: minY, maxX: maxX, maxY: maxY, rooms: rs };
       rs.forEach(function (r) { grid.appendChild(self.renderTile(r, minX, minY)); });
       self.viewport.appendChild(sec);
       if (label) self.floornav.appendChild(el('button', { type: 'button', text: label, onclick: function () { sec.scrollIntoView({ block: 'start' }); } }));
     });
     this.viewport.scrollTop = 0; this.viewport.scrollLeft = 0;
-    requestAnimationFrame(function () { self.drawLines(); });
+    requestAnimationFrame(function () { self.drawLines(); self.drawTerrain(); });
   };
 
   RealmMap.prototype.renderDungeonHeader = function (m) {
@@ -423,6 +473,163 @@
       });
     });
   };
+
+  // ------------------------------------------------------------------ terrain (painted map)
+  // One canvas per floor, under the tiles. Drawn at a capped resolution and stretched by CSS,
+  // then redrawn sharper after each zoom. Colours can be overridden: window.REALM_MAP_TERRAIN = { forest: '#2e5a2a', ... }
+  var TERRAIN = Object.assign({
+    sea: '#3d6f9e', grass: '#8fb35a', forest: '#4f7d36', hills: '#a3a56a', desert: '#e2c98a', dunes: '#dcbd76',
+    snow: '#eef3f6', swamp: '#5f7347', town: '#b99d78', wasteland: '#9a6b4f', water: '#5b8fc4', cave: '#5d5650',
+    temple: '#c9c0a8', river: '#3f7fc4', road: '#c8a36a', roof: '#a5482f', wall: '#e8d6b4', tree: '#2f5a24',
+    mountain: '#8a8378', peak: '#ffffff', ink: '#2b2218'
+  }, window.REALM_MAP_TERRAIN || {});
+  var GROUND_MIX = 0.35;   // how much of each room's own ground colour (from its art) tints the terrain colour
+
+  function hexRgb(h) { h = (h || '#888888').replace('#', ''); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
+  function mix(a, b, t) { var x = hexRgb(a), y = hexRgb(b); return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(x[i] * (1 - t) + y[i] * t); }).join(',') + ')'; }
+  function shade(c, f) { var x = hexRgb(c); return 'rgb(' + x.map(function (v) { return Math.max(0, Math.min(255, Math.round(v * f))); }).join(',') + ')'; }
+  function rng(seed) { var s = (seed * 2654435761) >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return (s % 10000) / 10000; }; }
+  var WATERY = { water: 1 };
+
+  RealmMap.prototype.drawTerrain = function () {
+    if (!this.terrainOn || !this.floorEls) return;
+    var self = this, m = this.map, T = this.tileSize(), dpr = window.devicePixelRatio || 1;
+    Object.keys(this.floorEls).forEach(function (fid) {
+      var F = self.floorEls[fid], cv = F.canvas;
+      if (!cv) return;
+      var cols = F.maxX - F.minX + 1, rows = F.maxY - F.minY + 1;
+      var res = Math.min(T * dpr, 96, Math.sqrt(26e6 / (cols * rows)));   // pixels per tile on the canvas
+      res = Math.max(8, Math.floor(res));
+      if (cv._res === res && cv._map === m.id) return;
+      cv._res = res; cv._map = m.id;
+      cv.width = cols * res; cv.height = rows * res;
+      var g = cv.getContext('2d');
+      var at = {};
+      F.rooms.forEach(function (r) { at[(r.x - F.minX) + ',' + (r.y - F.minY)] = r; });
+      if (m.kind === 'overworld') { g.fillStyle = TERRAIN.sea; g.fillRect(0, 0, cv.width, cv.height); seaWaves(g, cols, rows, res, at); }
+      F.rooms.forEach(function (r) { paintGround(g, r, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
+      // rivers and roads join the centres of neighbouring squares that have them
+      ['road', 'river'].forEach(function (kind) {
+        F.rooms.forEach(function (r) {
+          if (!has(r, kind)) return;
+          var x = (r.x - F.minX) * res, y = (r.y - F.minY) * res, c = res / 2, linked = 0;
+          g.save(); lineStyle(g, kind, res);
+          Object.keys(DELTA).forEach(function (s) {
+            var n = at[(r.x - F.minX + DELTA[s][0]) + ',' + (r.y - F.minY + DELTA[s][1])];
+            if (n && (has(n, kind) || (kind === 'river' && (WATERY[n.terrain] || has(n, 'lake'))))) {
+              if ((r.walls || {})[s] === 'wall' && kind === 'road') return;
+              g.beginPath(); g.moveTo(x + c, y + c); g.lineTo(x + c + DELTA[s][0] * c, y + c + DELTA[s][1] * c); g.stroke(); linked++;
+            }
+          });
+          if (!linked) { g.beginPath(); g.moveTo(x + res * 0.2, y + res * 0.7); g.quadraticCurveTo(x + c, y + res * 0.35, x + res * 0.8, y + res * 0.6); g.stroke(); }
+          g.restore();
+        });
+      });
+      F.rooms.forEach(function (r) { paintFeatures(g, r, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
+    });
+  };
+  function has(r, f) { return (r.features || []).indexOf(f) >= 0; }
+  function lineStyle(g, kind, res) {
+    g.lineCap = 'round';
+    if (kind === 'river') { g.strokeStyle = TERRAIN.river; g.lineWidth = Math.max(2, res * 0.16); }
+    else { g.strokeStyle = TERRAIN.road; g.lineWidth = Math.max(1.5, res * 0.09); g.setLineDash([res * 0.12, res * 0.06]); }
+  }
+  function seaWaves(g, cols, rows, res, at) {
+    if (res < 14) return;
+    g.save(); g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = Math.max(1, res / 32);
+    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+      if (at[x + ',' + y] || (x * 7 + y * 13) % 5) continue;
+      var px = x * res + res * 0.3, py = y * res + res * 0.5;
+      g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + res * 0.1, py - res * 0.1, px + res * 0.2, py); g.quadraticCurveTo(px + res * 0.3, py + res * 0.1, px + res * 0.4, py); g.stroke();
+    }
+    g.restore();
+  }
+  function paintGround(g, r, x, y, s) {
+    var t = r.terrain || 'grass', base = TERRAIN[t] || TERRAIN.grass;
+    var col = r.ground ? mix(base, r.ground, GROUND_MIX) : base;
+    g.fillStyle = col; g.fillRect(x, y, s, s);
+    var R = rng(parseInt(r.id, 10) || 7), i, n, px, py;
+    g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip();
+    // speckle texture in lighter and darker shades of the ground
+    n = Math.round(s * s / 90);
+    for (i = 0; i < n; i++) { g.fillStyle = R() < 0.5 ? shade(base, 0.86) : shade(base, 1.1); g.fillRect(x + R() * s, y + R() * s, Math.max(1, s / 40), Math.max(1, s / 40)); }
+    if (t === 'forest') {
+      n = 5 + Math.floor(R() * 4);
+      for (i = 0; i < n; i++) tree(g, x + s * (0.12 + R() * 0.76), y + s * (0.18 + R() * 0.7), s * (0.13 + R() * 0.07), R);
+    } else if (t === 'grass' || t === 'temple') {
+      g.strokeStyle = shade(base, 0.75); g.lineWidth = Math.max(1, s / 48);
+      for (i = 0; i < 5; i++) { px = x + R() * s; py = y + R() * s; g.beginPath(); g.moveTo(px, py); g.lineTo(px + s * 0.03, py - s * 0.07); g.moveTo(px + s * 0.05, py); g.lineTo(px + s * 0.06, py - s * 0.08); g.stroke(); }
+      if (R() < 0.35) tree(g, x + s * (0.2 + R() * 0.6), y + s * (0.3 + R() * 0.5), s * 0.12, R);
+    } else if (t === 'hills') {
+      g.strokeStyle = shade(base, 0.62); g.lineWidth = Math.max(1, s / 30);
+      for (i = 0; i < 3; i++) { px = x + s * (0.1 + R() * 0.55); py = y + s * (0.35 + R() * 0.5); g.beginPath(); g.arc(px + s * 0.14, py, s * 0.14, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+    } else if (t === 'desert' || t === 'dunes') {
+      g.strokeStyle = shade(base, 0.8); g.lineWidth = Math.max(1, s / 36);
+      for (i = 0; i < (t === 'dunes' ? 4 : 2); i++) { px = x + R() * s * 0.6; py = y + s * (0.2 + R() * 0.7); g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + s * 0.18, py - s * 0.12, px + s * 0.36, py); g.stroke(); }
+      if (R() < 0.3) { g.fillStyle = '#5f7a3a'; cactus(g, x + s * (0.2 + R() * 0.6), y + s * (0.4 + R() * 0.4), s * 0.1); }
+    } else if (t === 'snow') {
+      g.fillStyle = '#ffffff';
+      for (i = 0; i < 18; i++) g.fillRect(x + R() * s, y + R() * s, Math.max(1, s / 28), Math.max(1, s / 28));
+      for (i = 0; i < 3; i++) tree(g, x + s * (0.15 + R() * 0.7), y + s * (0.25 + R() * 0.6), s * 0.12, R, '#2f4f3a', true);
+    } else if (t === 'swamp') {
+      g.fillStyle = 'rgba(40,70,60,0.55)';
+      for (i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x + s * (0.2 + R() * 0.6), y + s * (0.2 + R() * 0.6), s * 0.14, s * 0.07, 0, 0, Math.PI * 2); g.fill(); }
+      g.strokeStyle = '#2d3a1f'; g.lineWidth = Math.max(1, s / 40);
+      for (i = 0; i < 6; i++) { px = x + R() * s; py = y + s * (0.3 + R() * 0.65); g.beginPath(); g.moveTo(px, py); g.lineTo(px - s * 0.03, py - s * 0.13); g.moveTo(px, py); g.lineTo(px + s * 0.03, py - s * 0.12); g.stroke(); }
+    } else if (t === 'wasteland') {
+      g.strokeStyle = shade(base, 0.6); g.lineWidth = Math.max(1, s / 40);
+      for (i = 0; i < 3; i++) { px = x + R() * s; py = y + R() * s; g.beginPath(); g.moveTo(px, py); g.lineTo(px + s * 0.1, py + s * 0.05); g.lineTo(px + s * 0.15, py + s * 0.15); g.stroke(); }
+    } else if (t === 'water') {
+      g.strokeStyle = 'rgba(255,255,255,0.4)'; g.lineWidth = Math.max(1, s / 30);
+      for (i = 0; i < 3; i++) { px = x + s * (0.15 + R() * 0.4); py = y + s * (0.25 + i * 0.25); g.beginPath(); g.moveTo(px, py); g.quadraticCurveTo(px + s * 0.1, py - s * 0.06, px + s * 0.2, py); g.quadraticCurveTo(px + s * 0.3, py + s * 0.06, px + s * 0.4, py); g.stroke(); }
+    } else if (t === 'town') {
+      g.strokeStyle = shade(base, 0.82); g.lineWidth = Math.max(1, s / 50);
+      for (i = 1; i < 4; i++) { g.beginPath(); g.moveTo(x, y + s * i / 4); g.lineTo(x + s, y + s * i / 4); g.stroke(); }
+    } else if (t === 'cave') {
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      for (i = 0; i < 4; i++) { g.beginPath(); g.arc(x + R() * s, y + R() * s, s * (0.04 + R() * 0.06), 0, Math.PI * 2); g.fill(); }
+    }
+    g.restore();
+  }
+  function paintFeatures(g, r, x, y, s) {
+    var R = rng((parseInt(r.id, 10) || 3) + 99);
+    if (has(r, 'lake')) { g.fillStyle = TERRAIN.water; g.beginPath(); g.ellipse(x + s * 0.55, y + s * 0.55, s * 0.26, s * 0.17, -0.3, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = Math.max(1, s / 40); g.stroke(); }
+    if (has(r, 'mountains') && r.terrain !== 'town') { mountain(g, x + s * 0.3, y + s * 0.55, s * 0.28); mountain(g, x + s * 0.65, y + s * 0.6, s * 0.22); }
+    if (has(r, 'coast')) { g.fillStyle = 'rgba(240,225,170,0.85)'; g.fillRect(x, y + s * 0.82, s, s * 0.18); }
+    if (has(r, 'buildings')) {
+      var n = r.terrain === 'town' ? 3 : 1;
+      for (var i = 0; i < n; i++) house(g, x + s * (n === 1 ? 0.5 : 0.22 + i * 0.28), y + s * (n === 1 ? 0.5 : (i % 2 ? 0.45 : 0.62)), s * (n === 1 ? 0.24 : 0.2));
+    }
+    if (has(r, 'temple')) temple(g, x + s * 0.5, y + s * 0.55, s * 0.3);
+    if (has(r, 'ruins')) { g.fillStyle = '#8b8378'; g.fillRect(x + s * 0.2, y + s * 0.55, s * 0.08, s * 0.2); g.fillRect(x + s * 0.32, y + s * 0.62, s * 0.08, s * 0.13); g.fillRect(x + s * 0.2, y + s * 0.72, s * 0.3, s * 0.05); }
+    if (has(r, 'dungeon')) { g.fillStyle = '#1b1612'; g.beginPath(); g.arc(x + s * 0.5, y + s * 0.62, s * 0.16, Math.PI, 0); g.lineTo(x + s * 0.66, y + s * 0.72); g.lineTo(x + s * 0.34, y + s * 0.72); g.closePath(); g.fill(); g.strokeStyle = '#7a6f62'; g.lineWidth = Math.max(1, s / 24); g.stroke(); }
+  }
+  function tree(g, cx, cy, r, R, col, pine) {
+    g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.ellipse(cx + r * 0.25, cy + r * 0.9, r * 0.8, r * 0.3, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = col || TERRAIN.tree;
+    g.beginPath();
+    if (pine || R() < 0.4) { g.moveTo(cx, cy - r * 1.4); g.lineTo(cx + r * 0.8, cy + r * 0.7); g.lineTo(cx - r * 0.8, cy + r * 0.7); g.closePath(); }
+    else g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  function cactus(g, cx, cy, h) { g.fillRect(cx - h * 0.12, cy - h, h * 0.24, h); g.fillRect(cx - h * 0.5, cy - h * 0.6, h * 0.38, h * 0.14); g.fillRect(cx - h * 0.5, cy - h * 0.85, h * 0.14, h * 0.3); }
+  function mountain(g, cx, cy, r) {
+    g.fillStyle = TERRAIN.mountain; g.beginPath(); g.moveTo(cx - r, cy + r * 0.6); g.lineTo(cx, cy - r * 0.8); g.lineTo(cx + r, cy + r * 0.6); g.closePath(); g.fill();
+    g.fillStyle = TERRAIN.peak; g.beginPath(); g.moveTo(cx - r * 0.3, cy - r * 0.38); g.lineTo(cx, cy - r * 0.8); g.lineTo(cx + r * 0.3, cy - r * 0.38); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(1, r / 14); g.beginPath(); g.moveTo(cx, cy - r * 0.8); g.lineTo(cx + r, cy + r * 0.6); g.stroke();
+  }
+  function house(g, cx, cy, w) {
+    g.fillStyle = TERRAIN.wall; g.fillRect(cx - w / 2, cy - w * 0.2, w, w * 0.55);
+    g.fillStyle = TERRAIN.roof; g.beginPath(); g.moveTo(cx - w * 0.62, cy - w * 0.15); g.lineTo(cx, cy - w * 0.62); g.lineTo(cx + w * 0.62, cy - w * 0.15); g.closePath(); g.fill();
+    g.fillStyle = TERRAIN.ink; g.fillRect(cx - w * 0.08, cy + w * 0.08, w * 0.16, w * 0.27);
+    g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = Math.max(1, w / 20); g.strokeRect(cx - w / 2, cy - w * 0.2, w, w * 0.55);
+  }
+  function temple(g, cx, cy, w) {
+    g.fillStyle = '#efe8d8'; g.beginPath(); g.moveTo(cx - w * 0.6, cy - w * 0.25); g.lineTo(cx, cy - w * 0.6); g.lineTo(cx + w * 0.6, cy - w * 0.25); g.closePath(); g.fill();
+    for (var i = 0; i < 4; i++) g.fillRect(cx - w * 0.5 + i * w * 0.3, cy - w * 0.22, w * 0.1, w * 0.5);
+    g.fillRect(cx - w * 0.6, cy + w * 0.28, w * 1.2, w * 0.1);
+    g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = Math.max(1, w / 25); g.strokeRect(cx - w * 0.6, cy + w * 0.28, w * 1.2, w * 0.1);
+  }
 
   // ------------------------------------------------------------------ tooltip
   RealmMap.prototype.showTip = function (r, e) {
