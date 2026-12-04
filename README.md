@@ -96,6 +96,10 @@ Example theme:
 <script>window.REALM_MAP_ICONS = { torch: '<svg viewBox="0 0 12 12">…</svg>', chest: '🧰' };</script>
 ```
 
+## Downloading the thumbnails
+
+`thumbs/` holds a 400×200 screenshot of every room. To grab them all at once, download both zips in `downloads/` (`RealmDGMap_thumbs_part1.zip` and `RealmDGMap_thumbs_part2.zip`) and unzip them into `thumbs/`. They're split in two because GitHub limits files to 100 MB.
+
 ## Adding thumbnails
 
 Save a screenshot of a room as `thumbs/{room_id}.jpg`, for example `thumbs/5014.jpg` (around 320×200 works well). No code change is needed. Rooms without one show `thumbs/image-needed.svg`. To point one room at a different file, set its `"thumbnail"` field in `map_data.json`.
