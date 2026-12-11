@@ -103,3 +103,15 @@
 .rm-far .rm-num, .rm-far .rm-icons, .rm-far .rm-edge.rm-oneway { display: none; }
 .rm-very-far .rm-markers, .rm-very-far .rm-tile .rm-edge { display: none; }
 .rm-very-far .rm-tile { border-color: transparent; }
+
+/* background thumbnail preload counter (bottom centre) */
+.rm-preload { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 1000;
+  display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(20, 20, 24, .82); color: #f2efe6; font: 12px/1.2 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35); pointer-events: none; transition: opacity .5s; }
+.rm-preload-label { font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.rm-preload-track { width: 140px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.rm-preload-fill { display: block; height: 100%; width: 0; background: #d9b45a; transition: width .2s; }
+.rm-preload-count { font-variant-numeric: tabular-nums; min-width: 8em; text-align: right; }
+.rm-preload-done .rm-preload-fill { background: #7cc47c; }
+.rm-preload-hide { opacity: 0; }

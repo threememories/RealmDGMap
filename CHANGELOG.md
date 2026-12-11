@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11: background thumbnail preload
+
+* Once the page has finished loading and the map is drawn, all room thumbnails download in the background, a few at a time at low priority, so the map stays usable while they load.
+* A "Preload" bar at the bottom centre shows loaded / total and fades out when done. Turn it off with `data-preload="off"`.
+* Thumbnails replaced with resized copies (about 140 MB down to 33 MB).
+
 ## 2026-12-04: first release
 
 * 46 maps: the overworld, 39 dungeons, and 6 places with no layout yet. 7,055 rooms in total.

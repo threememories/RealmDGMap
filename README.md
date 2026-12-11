@@ -58,6 +58,7 @@ Options are set with `data-*` attributes on the container:
 | `data-map` | `overworld` | map to open first |
 | `data-terrain` | on | set to `off` for plain, unpainted tiles |
 | `data-hash` | on | set to `off` so the viewer doesn't read or write the page URL hash (useful when embedding more than one map) |
+| `data-preload` | on | after the page has loaded, room thumbnails download in the background (6 at a time, low priority) with a "Preload" counter at the bottom centre; set to `off` to skip it |
 
 Every container on the page with `data-realm-map` becomes its own map. `window.RealmMap` is exposed if you want to create one from script (`new RealmMap(element)`).
 

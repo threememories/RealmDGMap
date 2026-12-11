@@ -83,9 +83,9 @@
     var self = this;
     // map_data.js (loaded by a <script> tag) works offline from file://; otherwise fetch the JSON
     var bundled = root.getAttribute('data-src') ? null : window.REALM_MAP_DATA;
-    if (bundled) { setTimeout(function () { self.data = bundled; self.build(); }, 0); return; }
+    if (bundled) { setTimeout(function () { self.data = bundled; self.build(); self.schedulePreload(); }, 0); return; }
     fetch(this.src).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) { self.data = d; self.build(); })
+      .then(function (d) { self.data = d; self.build(); self.schedulePreload(); })
       .catch(function (e) {
         root.textContent = 'Could not load ' + self.src + ' (' + e.message + ').' +
           (location.protocol === 'file:' ? ' To open the map straight from disk, include map_data.js with a <script> tag before map.js.' : '');
@@ -101,6 +101,66 @@
     img.onerror = function () { img.onerror = null; img.src = ph; };
     img.src = room.thumbnail || (this.thumbs + room.id + this.ext);
     return img;
+  };
+
+  // Background thumbnail preload. Starts only once the page has finished loading and the map
+  // is drawn, runs a few downloads at a time at low priority so it never holds up the page,
+  // and shows a small "Preloading" counter at the bottom centre. data-preload="off" disables it.
+  RealmMap.prototype.schedulePreload = function () {
+    var self = this;
+    if (this.root.getAttribute('data-preload') === 'off' || this.preloadStarted) return;
+    var go = function () {
+      var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 200); };
+      idle(function () { self.preload(); }, { timeout: 2000 });
+    };
+    if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+  };
+  RealmMap.prototype.preload = function () {
+    if (this.preloadStarted) return;
+    this.preloadStarted = true;
+    var self = this, seen = {}, urls = [], maps = this.data.maps;
+    Object.keys(maps).forEach(function (k) {
+      var rooms = maps[k].rooms || {};
+      Object.keys(rooms).forEach(function (id) {
+        var r = rooms[id], u = r.thumbnail || (self.thumbs + (r.id != null ? r.id : id) + self.ext);
+        if (!seen[u]) { seen[u] = 1; urls.push(u); }
+      });
+    });
+    var total = urls.length;
+    if (!total) return;
+    var count = el('span', { class: 'rm-preload-count', text: '0 / ' + total });
+    var fill = el('span', { class: 'rm-preload-fill' });
+    var bar = el('div', { class: 'rm-preload', role: 'status', 'aria-live': 'off', title: 'Room pictures loading in the background' },
+      [el('span', { class: 'rm-preload-label', text: 'Preload' }), el('span', { class: 'rm-preload-track' }, [fill]), count]);
+    document.body.appendChild(bar);
+    var done = 0, next = 0, active = 0, LIMIT = 6, pending = false;
+    function paint() {
+      pending = false;
+      count.textContent = done + ' / ' + total;
+      fill.style.width = (done / total * 100).toFixed(1) + '%';
+      if (done >= total) {
+        bar.classList.add('rm-preload-done');
+        count.textContent = total + ' / ' + total + ' ✓';
+        setTimeout(function () { bar.classList.add('rm-preload-hide'); setTimeout(function () { bar.remove(); }, 600); }, 2500);
+      }
+    }
+    function finished() {
+      done++; active--;
+      if (!pending) { pending = true; requestAnimationFrame(paint); }
+      pump();
+    }
+    function pump() {
+      while (active < LIMIT && next < total) {
+        active++;
+        var img = new Image();
+        img.decoding = 'async';
+        try { img.fetchPriority = 'low'; } catch (e) { /* older browsers */ }
+        img.onload = img.onerror = finished;
+        img.src = urls[next++]; // lands in the browser cache, so the map's own <img> tags load instantly
+      }
+    }
+    paint();
+    pump();
   };
 
   RealmMap.prototype.build = function () {
