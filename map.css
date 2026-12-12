@@ -145,6 +145,12 @@
 .rm-plain .rm-tile, .rm-plain .rm-tile[data-status] { border: 0; text-align: left; }
 .rm-plain .rm-tile:hover { outline: 2px solid #1f5fb5; outline-offset: -2px; z-index: 2; }
 .rm-plain .rm-num { top: auto; left: auto; right: 2px; bottom: 1px; background: none; color: #4a2d12; font: 9px/1 Tahoma, Verdana, sans-serif; padding: 0; z-index: 1; }
+@keyframes rm-floor-on { 0%, 60% { background: #ffe27a; } 100% { background: transparent; } }
+.rm-plain .rm-floor-on { animation: rm-floor-on 4s; border-radius: 6px; }
+.rm-plain .rm-floor-on > h3 { font-weight: bold; }
+.rm .rm-btn-on { background: #ffe27a; }
+/* the TurnKey web server adds its own footer to every page it sends: not on the map */
+#turnkey-credit { display: none !important; }
 .rm-arts { position: absolute; inset: 2px 2px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; pointer-events: none;
            --rm-art: calc(var(--rm-tile) * .62); }
 .rm-arts-2 { --rm-art: calc(var(--rm-tile) * .46); }

@@ -221,6 +221,7 @@
     root.append(header, this.viewport, this.legend, this.tooltip, this.modal);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') self.closeModal(); });
     this.enablePan();
+    window.addEventListener('resize', function () { if (self.map && self.tileSize() < self.minTile()) { self.setTile(self.minTile()); self.scheduleRedraw(); } });
     if (this.useHash) window.addEventListener('hashchange', function () { self.fromHash(); });
     if (!(this.useHash && this.fromHash())) this.go(this.first);
   };
@@ -294,7 +295,7 @@
     var v = this.viewport, vr = v.getBoundingClientRect();
     if (cx == null) { cx = vr.left + vr.width / 2; cy = vr.top + vr.height / 2; }
     var cur = this.tileSize();
-    var n = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, cur * f));
+    var n = Math.max(this.minTile(), Math.min(ZOOM_MAX, cur * f));
     if (Math.abs(n - cur) < 0.01) return;
     // anchor on the grid of the floor under the cursor
     var F = null, k;
@@ -306,6 +307,12 @@
     v.scrollLeft += after.left + gx * n - cx;
     v.scrollTop += after.top + gy * n - cy;
     this.scheduleRedraw();
+  };
+  RealmMap.prototype.minTile = function () {
+    var w = this.viewport.clientWidth, c = this.cols || 1;
+    if (!this.map || !w) return ZOOM_MIN;
+    if (this.map.kind === 'overworld') return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (w - 16) / c));
+    return Math.max(36, Math.min(54, Math.floor((w - 30) / (c + 2 * PAD))));
   };
   RealmMap.prototype.setTile = function (n) {
     this.root.style.setProperty('--rm-tile', n + 'px');
@@ -389,6 +396,15 @@
     var s = this.search; setTimeout(function () { s.setCustomValidity(''); }, 1500);
   };
 
+  RealmMap.prototype.showFloor = function (sec, btn) {
+    sec.scrollIntoView({ block: sec.offsetHeight > this.viewport.clientHeight ? 'start' : 'center', inline: 'center', behavior: 'smooth' });
+    Array.prototype.forEach.call(this.root.querySelectorAll('.rm-floor-on, .rm-btn-on'), function (e) { e.classList.remove('rm-floor-on', 'rm-btn-on'); });
+    void sec.offsetWidth;                       // restarts the highlight when the same button is pressed again
+    sec.classList.add('rm-floor-on'); btn.classList.add('rm-btn-on');
+    clearTimeout(this._floorOn);
+    this._floorOn = setTimeout(function () { sec.classList.remove('rm-floor-on'); btn.classList.remove('rm-btn-on'); }, 4000);
+  };
+
   RealmMap.prototype.focus = function (roomId) {
     var t = this.tiles[roomId];
     if (!t) return;
@@ -427,7 +443,8 @@
     m.__lines = plain && ids.some(function (id) { return (rooms[id].connections || []).some(function (c) { return self.isLine(rooms[id], c); }); });
     this.legend.textContent = '';
     (plain ? this.buildPlainLegend(m) : this.worldLegend).forEach(function (n) { self.legend.appendChild(n); });
-    this.setTile((this.zooms || {})[mapId] || (plain ? Math.max(36, Math.min(54, Math.floor((this.viewport.clientWidth - 30) / (cols + 2 * PAD)))) : 44));
+    this.cols = plain ? cols : Math.max(cols, m.cols || 0);
+    this.setTile(Math.max(this.minTile(), (this.zooms || {})[mapId] || (plain ? 0 : 44)));
     var fids = Object.keys(floors).map(Number).sort(function (a, b) { return a - b; });
     if (!fids.length) this.viewport.appendChild(el('p', { text: 'No layout has been mapped for this place yet.' }));
     fids.forEach(function (fid) {
@@ -445,7 +462,7 @@
       self.floorEls[fid] = { sec: sec, grid: grid, svg: svg, canvas: canvas, minX: minX, minY: minY, maxX: maxX, maxY: maxY, rooms: rs };
       rs.forEach(function (r) { grid.appendChild(self.renderTile(r, minX, minY)); });
       self.viewport.appendChild(sec);
-      if (label && fids.length > 1) self.floornav.appendChild(el('button', { type: 'button', text: label, onclick: function () { sec.scrollIntoView({ block: 'start' }); } }));
+      if (label && fids.length > 1) self.floornav.appendChild(el('button', { type: 'button', text: label, title: 'Show ' + label, onclick: function () { self.showFloor(sec, this); } }));
     });
     this.viewport.scrollTop = 0; this.viewport.scrollLeft = 0;
     requestAnimationFrame(function () { self.drawLines(); self.drawTerrain(); });
