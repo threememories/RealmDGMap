@@ -45,6 +45,19 @@
     monster: '⚔'        // ⚔
   }, window.REALM_MAP_ICONS || {});
 
+  // Dungeon maps (2026-12-12) are drawn like the old Oracle maps: plain tan squares in a grey frame, with small pictures
+  // cut from the game's own art. icons.png is one row of 48px cells in this order.
+  var ART = ['entrance', 'stairs_up', 'stairs_down', 'trapdoor', 'teleport', 'riddle_door', 'anagram_door', 'key_door', 'lever',
+    'button', 'riddle_chest', 'chest', 'npc', 'store', 'sign', 'altar', 'fountain', 'sarcophagus', 'creature_cage', 'torch', 'door',
+    'skull', 'bone_pile', 'fire', 'stand', 'bed', 'mushroom', 'tent', 'stool'];
+  var ART_NAMES = { entrance: 'Entrance / way out', stairs_up: 'Stairs up', stairs_down: 'Stairs down', trapdoor: 'Trap door', teleport: 'Teleport',
+    riddle_door: 'Riddle door', anagram_door: 'Anagram door', key_door: 'Locked door', lever: 'Lever', button: 'Button', riddle_chest: 'Password chest',
+    chest: 'Chest', npc: 'NPC', store: 'Shop', sign: 'Sign', altar: 'Altar', fountain: 'Fountain', sarcophagus: 'Sarcophagus', creature_cage: 'Caged creature',
+    torch: 'Torch', door: 'Door', skull: 'Skull', bone_pile: 'Bone pile', fire: 'Fire', stand: 'Stand', bed: 'Bed', mushroom: 'Mushroom', tent: 'Tent', stool: 'Seat' };
+  var PLAIN = { room: '#b5a899', unexplored: '#f1eeea', frame: '#dddddd', shadow: '#a3a3a3', ink: '#000000', red: '#dc143c', link: '#00a000', door: '#8a4b12' };
+  var LETTERS = ['#0b7a75', '#1f7a1f', '#6a3fb5', '#b5432a', '#1f5fb5', '#a0217a', '#7a6a00', '#444444'];
+  var FRAME = 0.36, PAD = 0.56;   // frame width round a block of rooms, and the room left for it, in squares
+
   // which props get an in-tile icon, most important first (max 5 per tile)
   var ICON_ORDER = ['entrance', 'stairs_up', 'stairs_down', 'teleport', 'riddle_door', 'anagram_door', 'key_door',
     'lever', 'button', 'riddle_chest', 'chest', 'npc', 'store', 'sign', 'altar', 'fountain', 'sarcophagus',
@@ -68,6 +81,17 @@
     return e;
   }
   function icon(type) { var s = ICONS[type] || '•'; return el('span', { class: 'rm-icon rm-icon-' + type, html: s.charAt(0) === '<' ? s : null, text: s.charAt(0) === '<' ? null : s }); }
+
+  function art(type) { return el('span', { class: 'rm-art', title: ART_NAMES[type] || type, style: '--i:' + ART.indexOf(type) }); }
+  // the symbols a room shows, most important first
+  function roomSymbols(r) {
+    var types = {};
+    (r.assets || []).forEach(function (a) { types[a.type === 'stairs_down' && /trap/i.test(a.name || '') ? 'trapdoor' : a.type] = 1; });
+    if ((r.stores || []).length || (r.buildings || []).some(function (b) { return b.store; })) types.store = 1;
+    if ((r.npcs || []).length) types.npc = 1;
+    return ['trapdoor'].concat(ICON_ORDER).filter(function (k) { return types[k]; });
+  }
+  function letterColour(s) { var n = 0; for (var i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return LETTERS[(n + LETTERS.length * 99) % LETTERS.length]; }
 
   function RealmMap(root) {
     this.root = root;
@@ -99,7 +123,7 @@
     var img = el('img', { alt: 'Room ' + room.id, loading: 'lazy' });
     var ph = this.placeholder();
     img.onerror = function () { img.onerror = null; img.src = ph; };
-    img.src = room.thumbnail || (this.thumbs + room.id + this.ext);
+    img.src = UNEXPLORED[room.status] ? ph : room.thumbnail || (this.thumbs + room.id + this.ext);
     return img;
   };
 
@@ -122,7 +146,8 @@
     Object.keys(maps).forEach(function (k) {
       var rooms = maps[k].rooms || {};
       Object.keys(rooms).forEach(function (id) {
-        var r = rooms[id], u = r.thumbnail || (self.thumbs + (r.id != null ? r.id : id) + self.ext);
+        var r = rooms[id]; if (UNEXPLORED[r.status]) return;
+        var u = r.thumbnail || (self.thumbs + (r.id != null ? r.id : id) + self.ext);
         if (!seen[u]) { seen[u] = 1; urls.push(u); }
       });
     });
@@ -232,6 +257,33 @@
           el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="16" height="12"><path d="M2 11 L2 7 A6 6 0 0 1 14 7 L14 11 Z" fill="#1b1612" stroke="#7a6f62"/></svg>' }), 'Dungeon entrance'])]));
     }
     return el('aside', { class: 'rm-legend' }, [el('h3', { text: 'Legend' }), terr ? el('h4', { text: 'Terrain' }) : null, terr, el('h4', { text: 'Walls & links' }), lines, el('h4', { text: 'Room props' }), props]);
+  };
+
+  // dungeon maps: only the lines and symbols this map uses
+  RealmMap.prototype.buildPlainLegend = function (m) {
+    var used = {}, has = {};
+    Object.keys(m.rooms).forEach(function (id) {
+      var r = m.rooms[id];
+      if (UNEXPLORED[r.status]) has.unexplored = 1;
+      roomSymbols(r).slice(0, 4).forEach(function (k) { used[k] = 1; });
+      Object.keys(SIDES).forEach(function (s) { has[(r.walls || {})[s] || 'wall'] = 1; });
+      (r.connections || []).forEach(function (c) { if (c.barrier) has[c.barrier === 'kill_to_open' ? 'kill' : 'riddle'] = 1; if (c.one_way) has.oneway = 1; });
+    });
+    function line(inner) { return el('span', { class: 'rm-key', html: '<svg viewBox="0 0 34 22" width="34" height="22"><rect width="34" height="22" fill="' + PLAIN.room + '"/>' + inner + '</svg>' }); }
+    var K = '<path stroke="#000" d="', items = [];
+    function add(on, sym, text) { if (on) items.push(el('li', null, [sym, text])); }
+    add(has.open, line(K + 'M17 0V6M17 16V22"/>'), 'Open');
+    add(has.wall, line(K + 'M17 0V22"/>'), 'Wall');
+    add(has.door, line(K + 'M17 0V22"/><rect x="14.5" y="5" width="5" height="12" fill="' + PLAIN.door + '" stroke="#000"/>'), 'Door');
+    add(has.riddle, line(K + 'M17 0V22"/><rect x="14.5" y="5" width="5" height="12" fill="#ffe94a" stroke="#000"/>'), 'Riddle door');
+    add(has.kill, line('<path stroke="' + PLAIN.red + '" stroke-width="2" stroke-dasharray="4 2" d="M17 0V22"/>'), 'Kill to open');
+    add(has.oneway, line(K + 'M17 0V5M17 17V22"/><path fill="' + PLAIN.red + '" d="M14 6l6 2.5-6 2.5zM14 11.5l6 2.5-6 2.5z"/>'), 'One way');
+    add(has.open_not_explored, line('<path stroke="#777" stroke-width="2" stroke-dasharray="2 3" d="M17 0V22"/>'), 'Not followed yet');
+    add(Object.keys(this.markers).length, el('span', { class: 'rm-key' }, [el('span', { class: 'rm-marker', style: 'background:' + letterColour('A'), text: 'A' })]), 'Same letter: linked');
+    add(m.__lines, line('<path stroke="' + PLAIN.link + '" stroke-width="1.5" stroke-dasharray="4 2" d="M0 11H34"/>'), 'Connection');
+    add(has.unexplored, el('span', { class: 'rm-key rm-key-un' }), 'Not explored');
+    ART.forEach(function (k) { add(used[k], el('span', { class: 'rm-key rm-key-art' }, [art(k)]), ART_NAMES[k]); });
+    return [el('h3', { text: 'Legend' }), el('ul', null, items)];
   };
 
   RealmMap.prototype.tileSize = function () {
@@ -350,13 +402,14 @@
   // ------------------------------------------------------------------ rendering
   RealmMap.prototype.render = function (mapId) {
     var self = this, m = this.data.maps[mapId];
+    var plain = m.kind !== 'overworld';
     this.mapId = mapId; this.map = m; this.tiles = {}; this.floorEls = {};
-    this.setTile((this.zooms || {})[mapId] || (m.kind === 'overworld' ? 44 : 52));
+    this.root.classList.toggle('rm-plain', plain);
+    if (!this.worldLegend) this.worldLegend = Array.prototype.slice.call(this.legend.childNodes);
     this.select.value = mapId;
     this.root.setAttribute('data-map-kind', m.kind);
     this.backBtn.hidden = m.kind === 'overworld';
     this.title.textContent = m.name;
-    this.renderDungeonHeader(m);
     this.viewport.textContent = '';
     this.floornav.textContent = '';
     this.closeModal();
@@ -365,6 +418,16 @@
     ids.forEach(function (id) { var f = rooms[id].floor == null ? 0 : rooms[id].floor; (floors[f] = floors[f] || []).push(rooms[id]); });
     var labels = {}; (m.floors || []).forEach(function (f) { labels[f.id] = f.label; });
     this.markers = this.buildMarkers(m);
+    // rooms of one dungeon mostly share the first digits: show the last three, as "Room Numbers: 34xxx" (else the whole number)
+    var heads = {}; ids.forEach(function (id) { heads[id.length > 3 ? id.slice(0, -3) : ''] = 1; });
+    this.numHead = plain && Object.keys(heads).length === 1 ? Object.keys(heads)[0] : '';
+    this.renderDungeonHeader(m);
+    var cols = 0;
+    Object.keys(floors).forEach(function (f) { var xs = floors[f].map(function (r) { return r.x; }); cols = Math.max(cols, Math.max.apply(null, xs) - Math.min.apply(null, xs) + 1); });
+    m.__lines = plain && ids.some(function (id) { return (rooms[id].connections || []).some(function (c) { return self.isLine(rooms[id], c); }); });
+    this.legend.textContent = '';
+    (plain ? this.buildPlainLegend(m) : this.worldLegend).forEach(function (n) { self.legend.appendChild(n); });
+    this.setTile((this.zooms || {})[mapId] || (plain ? Math.max(36, Math.min(54, Math.floor((this.viewport.clientWidth - 30) / (cols + 2 * PAD)))) : 44));
     var fids = Object.keys(floors).map(Number).sort(function (a, b) { return a - b; });
     if (!fids.length) this.viewport.appendChild(el('p', { text: 'No layout has been mapped for this place yet.' }));
     fids.forEach(function (fid) {
@@ -375,14 +438,14 @@
       var grid = el('div', { class: 'rm-grid', style: 'grid-template-columns:repeat(' + (maxX - minX + 1) + ',var(--rm-tile));grid-template-rows:repeat(' + (maxY - minY + 1) + ',var(--rm-tile))' });
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('class', 'rm-links');
-      var canvas = self.terrainOn ? el('canvas', { class: 'rm-terrain', 'aria-hidden': 'true' }) : null;
+      var canvas = self.terrainOn || plain ? el('canvas', { class: 'rm-terrain', 'aria-hidden': 'true' }) : null;
       var wrap = el('div', { class: 'rm-gridwrap' }, [canvas, grid, svg]);
       var label = m.kind === 'overworld' ? null : (labels[fid] || ('Floor ' + fid));
-      var sec = el('section', { class: 'rm-floor', 'data-floor': fid, id: 'rm-' + mapId + '-floor-' + fid }, [label ? el('h3', { text: label }) : null, wrap]);
+      var sec = el('section', { class: 'rm-floor', 'data-floor': fid, id: 'rm-' + mapId + '-floor-' + fid }, plain ? [wrap, fids.length > 1 ? el('h3', { text: label }) : null] : [wrap]);
       self.floorEls[fid] = { sec: sec, grid: grid, svg: svg, canvas: canvas, minX: minX, minY: minY, maxX: maxX, maxY: maxY, rooms: rs };
       rs.forEach(function (r) { grid.appendChild(self.renderTile(r, minX, minY)); });
       self.viewport.appendChild(sec);
-      if (label) self.floornav.appendChild(el('button', { type: 'button', text: label, onclick: function () { sec.scrollIntoView({ block: 'start' }); } }));
+      if (label && fids.length > 1) self.floornav.appendChild(el('button', { type: 'button', text: label, onclick: function () { sec.scrollIntoView({ block: 'start' }); } }));
     });
     this.viewport.scrollTop = 0; this.viewport.scrollLeft = 0;
     requestAnimationFrame(function () { self.drawLines(); self.drawTerrain(); });
@@ -396,14 +459,14 @@
     var ow = this.data.maps.overworld;
     var entrance = m.entrance_room ? el('a', { href: '#/overworld/' + m.entrance_room, text: '#' + m.entrance_room + (m.entrance_square_name ? ' (' + m.entrance_square_name + ')' : ''),
       onclick: function (e) { e.preventDefault(); self.go('overworld', ow.rooms[m.entrance_room] ? m.entrance_room : null); } }) : '—';
-    var rec = m.recommended_level ? String(m.recommended_level) : '—';
-    if (m.creature_levels) rec += ' (creatures seen: level ' + m.creature_levels + ')';
-    var rows = [['Dungeon', m.name], ['Region', m.region || '—'], ['Directions', m.directions || '—'], ['Entrance room', entrance], ['Recommended level', rec]];
-    var dl = el('dl');
-    rows.forEach(function (r) { dl.append(el('dt', { text: r[0] }), el('dd', null, [r[1]])); });
-    var info = el('div', { class: 'rm-dungeon-info' }, [dl]);
+    var info = el('div', { class: 'rm-dungeon-info' });
+    if (m.region) info.appendChild(el('p', { class: 'rm-where', text: '~ ' + (/^(in|near|north|south|east|west) /i.test(m.region) ? '' : 'in ') + m.region + ' ~' }));
+    if (m.directions) info.appendChild(el('p', { text: m.directions }));
+    info.appendChild(el('p', null, ['Exterior Entrance: ', entrance]));
+    if (m.recommended_level || m.creature_levels) info.appendChild(el('p', null, [el('span', { class: 'rm-red', text: (m.recommended_level ? 'Recommended Level: ' : 'Creature Levels: ') }), String(m.recommended_level || m.creature_levels)]));
+    if (this.numHead) info.appendChild(el('p', { text: 'Room Numbers: ' + this.numHead + 'xxx' }));
     if (m.notes) info.appendChild(el('p', { class: 'rm-notes', text: m.notes }));
-    if ((m.mapping_notes || []).length) info.appendChild(el('ul', { class: 'rm-mapping-notes' }, m.mapping_notes.map(function (s) { return el('li', { text: s }); })));
+    (m.mapping_notes || []).forEach(function (s) { info.appendChild(el('p', { class: 'rm-notes', text: s })); });
     var mons = el('div', { class: 'rm-monsters' }, [el('h3', { text: 'Monsters' })]);
     if ((m.monsters || []).length) {
       mons.appendChild(el('ul', null, m.monsters.map(function (x) {
@@ -411,7 +474,7 @@
       })));
     } else mons.appendChild(el('p', { text: 'None recorded.' }));
     if ((m.npcs || []).length) mons.appendChild(el('p', { text: 'NPCs: ' + m.npcs.join(', ') }));
-    d.append(info, mons);
+    d.append(mons, info);
   };
 
   // markers: one letter per pair of rooms that are linked but not drawn side by side
@@ -456,21 +519,26 @@
       style: 'grid-column:' + (r.x - minX + 1) + ';grid-row:' + (r.y - minY + 1)
     });
     if (r.dungeon_link) t.setAttribute('data-dungeon', r.dungeon_link);
-    t.appendChild(el('span', { class: 'rm-num', text: r.id }));
+    var plain = this.map.kind !== 'overworld';
+    t.appendChild(el('span', { class: 'rm-num', text: this.numHead ? r.id.slice(-3) : r.id }));
+    if (plain) {
+      var sy = roomSymbols(r).slice(0, 4);
+      if (sy.length) t.appendChild(el('span', { class: 'rm-arts rm-arts-' + sy.length }, sy.map(art)));
+    }
     // icons
     var types = {};
     (r.assets || []).forEach(function (a) { types[a.type] = 1; });
     if ((r.stores || []).length || (r.buildings || []).some(function (b) { return b.store; })) types.store = 1;
     if ((r.npcs || []).length) types.npc = 1;
     var shown = ICON_ORDER.filter(function (k) { return types[k]; }).slice(0, MAX_ICONS);
-    if (shown.length) t.appendChild(el('span', { class: 'rm-icons' }, shown.map(icon)));
+    if (shown.length && !plain) t.appendChild(el('span', { class: 'rm-icons' }, shown.map(icon)));
     // edges: doors, one-way, barriers on side passages
     Object.keys(SIDES).forEach(function (side) {
-      if (w[side] === 'door') t.appendChild(el('span', { class: 'rm-edge rm-door ' + SIDES[side], title: 'Door' }));
+      if (w[side] === 'door' && !plain) t.appendChild(el('span', { class: 'rm-edge rm-door ' + SIDES[side], title: 'Door' }));
     });
     (r.connections || []).forEach(function (c) {
       var side = self.sideOf(r, c.to_room);
-      if (!side) return;
+      if (!side || plain) return;   // dungeon maps draw doors, barriers and arrows on the canvas
       if (c.barrier) t.appendChild(el('span', { class: 'rm-edge rm-barrier rm-barrier-' + c.barrier + ' ' + SIDES[side], title: (self.data.legend.barriers || {})[c.barrier] || c.barrier, text: c.barrier === 'kill_to_open' ? '✕' : '?' }));
       if (c.one_way) {
         var back = self.map.rooms[c.to_room] && (self.map.rooms[c.to_room].connections || []).some(function (b) { return b.to_room === r.id; });
@@ -483,7 +551,7 @@
       t.appendChild(el('span', { class: 'rm-markers' }, mk.map(function (x) {
         var tr = self.map.rooms[x.target];
         var where = tr && tr.floor != null ? ((self.map.floors || []).filter(function (f) { return f.id === tr.floor; })[0] || {}).label : '';
-        return el('button', { type: 'button', class: 'rm-marker', text: x.letter, title: 'Go to room ' + x.target + (where ? ' (' + where + ')' : ''),
+        return el('button', { type: 'button', class: 'rm-marker', style: plain ? 'background:' + letterColour(x.letter) : null, text: x.letter, title: 'Go to room ' + x.target + (where ? ' (' + where + ')' : ''),
           onclick: function (e) { e.stopPropagation(); self.focus(x.target); } });
       })));
     }
@@ -502,13 +570,19 @@
     return null;
   };
 
+  // a link between two rooms on the same floor that aren't side by side and have no letter: drawn as a line
+  RealmMap.prototype.isLine = function (r, c) {
+    var m = this.map, t = c.to_room && m.rooms[c.to_room];
+    return !!t && !(c.to_map && c.to_map !== m.id) && (t.floor || 0) === (r.floor || 0) && !this.sideOf(r, c.to_room) && !!(LINE_TYPES[c.type] || c.via) && !(m.kind !== 'overworld' && c.marker);
+  };
+
   RealmMap.prototype.drawLines = function () {
     var self = this, m = this.map;
     if (!m || !this.floorEls) return;
     Object.keys(this.floorEls).forEach(function (fid) {
       var F = self.floorEls[fid], svg = F.svg;
       while (svg.firstChild) svg.removeChild(svg.firstChild);
-      var gw = F.grid.offsetWidth, gh = F.grid.offsetHeight;
+      var gw = F.grid.parentNode.offsetWidth, gh = F.grid.parentNode.offsetHeight;
       svg.setAttribute('width', gw); svg.setAttribute('height', gh);
       var defs = document.createElementNS(svg.namespaceURI, 'defs');
       defs.innerHTML = '<marker id="rm-arrow-' + fid + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>';
@@ -517,12 +591,19 @@
       F.rooms.forEach(function (r) {
         (r.connections || []).forEach(function (c) {
           var t = c.to_room && m.rooms[c.to_room];
-          if (!t || (c.to_map && c.to_map !== m.id) || (t.floor || 0) !== (r.floor || 0) || self.sideOf(r, c.to_room)) return;
-          if (!LINE_TYPES[c.type] && !c.via) return;
+          if (!self.isLine(r, c)) return;
           var key = [r.id, c.to_room].sort().join('-');
           if (seen[key] && !c.one_way) return; seen[key] = 1;
           var a = self.tiles[r.id], b = self.tiles[c.to_room];
           if (!a || !b) return;
+          if (m.kind !== 'overworld') {        // green dashes with square corners
+            var ax = a.offsetLeft + F.grid.offsetLeft + a.offsetWidth / 2, ay = a.offsetTop + F.grid.offsetTop + a.offsetHeight / 2;
+            var bx = b.offsetLeft + F.grid.offsetLeft + b.offsetWidth / 2, by = b.offsetTop + F.grid.offsetTop + b.offsetHeight / 2;
+            var path = document.createElementNS(svg.namespaceURI, 'path');
+            path.setAttribute('d', 'M' + ax + ' ' + ay + 'V' + by + 'H' + bx); path.setAttribute('class', 'rm-plainlink');
+            if (c.one_way) path.setAttribute('marker-end', 'url(#rm-arrow-' + fid + ')');
+            svg.appendChild(path); return;
+          }
           var line = document.createElementNS(svg.namespaceURI, 'line');
           line.setAttribute('x1', a.offsetLeft + a.offsetWidth / 2); line.setAttribute('y1', a.offsetTop + a.offsetHeight / 2);
           line.setAttribute('x2', b.offsetLeft + b.offsetWidth / 2); line.setAttribute('y2', b.offsetTop + b.offsetHeight / 2);
@@ -552,6 +633,7 @@
   var WATERY = { water: 1 };
 
   RealmMap.prototype.drawTerrain = function () {
+    if (this.floorEls && this.map && this.map.kind !== 'overworld') return this.drawPlain();
     if (!this.terrainOn || !this.floorEls) return;
     var self = this, m = this.map, T = this.tileSize(), dpr = window.devicePixelRatio || 1;
     Object.keys(this.floorEls).forEach(function (fid) {
@@ -586,6 +668,75 @@
         });
       });
       F.rooms.forEach(function (r) { paintFeatures(g, r, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
+    });
+  };
+  // dungeon maps: tan squares in a grey frame with a shadow, thin black walls, gaps where you can walk through
+  RealmMap.prototype.drawPlain = function () {
+    var self = this, m = this.map, T = this.tileSize(), dpr = window.devicePixelRatio || 1;
+    Object.keys(this.floorEls).forEach(function (fid) {
+      var F = self.floorEls[fid], cv = F.canvas, s = Math.max(8, Math.min(T * dpr, 160));
+      var cols = F.maxX - F.minX + 1, rows = F.maxY - F.minY + 1;
+      cv.width = Math.round((cols + 2 * PAD) * s); cv.height = Math.round((rows + 2 * PAD) * s);
+      var g = cv.getContext('2d'), at = {}, px = Math.max(1, Math.round(s / 44)), o = PAD * s;
+      function X(x) { return Math.round(o + x * s); }
+      F.rooms.forEach(function (r) { at[(r.x - F.minX) + ',' + (r.y - F.minY)] = r; });
+      var cells = Object.keys(at).map(function (k) { return k.split(',').map(Number); });
+      // gaps closed in by rooms are filled with the frame's grey, as on the old maps: whatever can't be reached from outside
+      var out = {}, todo = [[-1, -1]], holes = [];
+      while (todo.length) {
+        var q = todo.pop(), qk = q[0] + ',' + q[1];
+        if (out[qk] || at[qk] || q[0] < -1 || q[1] < -1 || q[0] > cols || q[1] > rows) continue;
+        out[qk] = 1; Object.keys(DELTA).forEach(function (k) { todo.push([q[0] + DELTA[k][0], q[1] + DELTA[k][1]]); });
+      }
+      for (var hy = 0; hy < rows; hy++) for (var hx = 0; hx < cols; hx++) if (!at[hx + ',' + hy] && !out[hx + ',' + hy]) holes.push([hx, hy]);
+      function layer(colour, grow, dx, list) {
+        g.fillStyle = colour;
+        (list || cells).forEach(function (c) { var a = X(c[0]) - grow + dx, b = X(c[1]) - grow + dx; g.fillRect(a, b, X(c[0] + 1) - X(c[0]) + 2 * grow, X(c[1] + 1) - X(c[1]) + 2 * grow); });
+      }
+      var f = Math.round(FRAME * s);
+      layer(PLAIN.shadow, f + px, Math.round(s * 0.12));
+      layer(PLAIN.ink, f + px, 0);
+      layer(PLAIN.frame, f, 0); if (holes.length) layer(PLAIN.frame, Math.ceil(s * 0.02), 0, holes);
+      layer(PLAIN.ink, px, 0);
+      F.rooms.forEach(function (r) {
+        var x = X(r.x - F.minX), y = X(r.y - F.minY), x2 = X(r.x - F.minX + 1), y2 = X(r.y - F.minY + 1), un = UNEXPLORED[r.status];
+        g.fillStyle = un ? PLAIN.unexplored : PLAIN.room; g.fillRect(x, y, x2 - x, y2 - y);
+        if (un && T >= 30 && !roomSymbols(r).length) { g.fillStyle = '#8d8780'; g.font = Math.round(s * 0.19) + 'px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('not', (x + x2) / 2, y + s * 0.34); g.fillText('explored', (x + x2) / 2, y + s * 0.54); }
+      });
+      // sides: each shared side once, using what either room says about it
+      F.rooms.forEach(function (r) {
+        Object.keys(DELTA).forEach(function (side) {
+          var d = DELTA[side], gx = r.x - F.minX, gy = r.y - F.minY, n = at[(gx + d[0]) + ',' + (gy + d[1])];
+          if (n && (side === 'north' || side === 'west')) return;
+          var back = { north: 'south', south: 'north', east: 'west', west: 'east' }[side];
+          var k = [(r.walls || {})[side] || 'wall']; if (n) k.push((n.walls || {})[back] || 'wall');
+          var way = 0, barrier = null;
+          (r.connections || []).forEach(function (c) { if (n && c.to_room === n.id) { barrier = barrier || c.barrier; if (c.one_way) way = 1; } });
+          if (n) (n.connections || []).forEach(function (c) { if (c.to_room === r.id) { barrier = barrier || c.barrier; if (c.one_way) way = way ? 0 : -1; } });
+          var kind = barrier || (k.indexOf('door') >= 0 ? 'door' : k.indexOf('open') >= 0 || way ? 'open' : k.indexOf('open_not_explored') >= 0 ? 'open_not_explored' : 'wall');
+          if (!n && kind === 'wall') return;                                  // the outline is already there
+          // local drawing: u runs along the side, v across it (positive = out of room r)
+          g.save();
+          if (d[0]) { g.translate(X(gx + (d[0] > 0 ? 1 : 0)), X(gy)); if (d[0] < 0) g.scale(-1, 1); }
+          else { g.translate(X(gx), X(gy + (d[1] > 0 ? 1 : 0))); if (d[1] < 0) g.scale(1, -1); g.transform(0, 1, 1, 0, 0, 0); }
+          // now x = across, y = along
+          function bar(a, b, w, col) { g.fillStyle = col; g.fillRect(-w / 2, a * s, w, (b - a) * s); }
+          var w = px * (n ? 1 : 1.5);
+          if (!n && kind !== 'door') { bar(0.27, 0.73, px * 3, PLAIN.room); }
+          if (kind === 'wall') bar(0, 1, w, PLAIN.ink);
+          else if (kind === 'open') {
+            if (n) { bar(0, 0.22, w, PLAIN.ink); bar(0.78, 1, w, PLAIN.ink); }
+            else for (var i = 0; i < 4; i++) bar(0.28 + i * 0.12, 0.35 + i * 0.12, px * 2, PLAIN.link);
+          } else if (kind === 'open_not_explored') { if (n) { bar(0, 0.22, w, PLAIN.ink); bar(0.78, 1, w, PLAIN.ink); } for (i = 0; i < 4; i++) bar(0.28 + i * 0.12, 0.33 + i * 0.12, px * 2, '#777'); }
+          else if (kind === 'kill_to_open') for (i = 0; i < 7; i++) bar(0.03 + i * 0.14, 0.12 + i * 0.14, px * 2, PLAIN.red);
+          else {
+            bar(0, 1, w, PLAIN.ink);
+            var dw = Math.max(4, s * 0.12); bar(0.28, 0.72, dw + 2 * px, PLAIN.ink); bar(0.28 + px / s, 0.72 - px / s, dw, kind === 'door' ? PLAIN.door : '#ffe94a');
+          }
+          if (way) { g.fillStyle = PLAIN.red; [0.34, 0.54].forEach(function (u) { g.beginPath(); g.moveTo(-way * s * 0.07, u * s); g.lineTo(way * s * 0.08, (u + 0.07) * s); g.lineTo(-way * s * 0.07, (u + 0.14) * s); g.closePath(); g.fill(); }); }
+          g.restore();
+        });
+      });
     });
   };
   function has(r, f) { return (r.features || []).indexOf(f) >= 0; }
@@ -786,7 +937,7 @@
       ICON_ORDER.concat(Object.keys(groups)).filter(function (k, i, arr) { return groups[k] && arr.indexOf(k) === i; }).forEach(function (k) {
         groups[k].forEach(function (a, i) {
           tb.appendChild(el('tr', null, [
-            i === 0 ? el('td', { rowspan: groups[k].length }, [icon(k), ' ' + (A[k] || k)]) : null,
+            i === 0 ? el('td', { rowspan: groups[k].length }, [ART.indexOf(k) >= 0 ? art(k) : icon(k), ' ' + (A[k] || k)]) : null,
             el('td', { text: a.name }), el('td', { text: String(a.count || 1) }), el('td', { text: a.notes || '' })]));
         });
       });

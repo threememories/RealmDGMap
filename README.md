@@ -8,7 +8,8 @@ It is a plain static site with **zero dependencies**: no build step, no framewor
 * `map.js` and `map.css` are the viewer itself (vanilla JavaScript, functional CSS only).
 * `map_data.json` holds all the map data, keyed by map ID.
 * `map_data.js` is the same data as a script, so the map opens offline from disk.
-* `thumbs/` holds room screenshots as `{room_id}.jpg`.
+* `icons.png` holds the small symbols used on the dungeon maps (one row of 48px cells).
+* `thumbs/` holds a small picture of every explored room as `{room_id}.jpg` (240×108).
 * `CHANGELOG.md` explains how this dataset was merged and lists known conflicts.
 
 ## Run it
@@ -28,7 +29,7 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 * **Hover** a tile to see a floating thumbnail preview.
 * **Click** a tile to open the room popup. It shows the thumbnail, name and number, stores and NPCs (including the buildings you can enter from that square), monsters, room objects grouped by type, exits and links, notes, and an **Enter dungeon** button when the room has a dungeon entrance.
 * **Letter markers** (A, B, C…) in a tile's top-right corner pair up stairs and portals between floors. Click one to jump to its other end.
-* **Dungeon view** shows a header with the dungeon name, region, directions, entrance room, recommended level, a monsters box, floor buttons, and **Back to Overworld**.
+* **Dungeon maps** are drawn like the classic fan maps: tan squares in a grey frame, a gap where you can walk through, small symbols for what is in the room, matching coloured letters for linked stairs and trap doors, and red arrows for one-way passages. The header shows the region, directions, exterior entrance and creature levels, with a Monsters box and a Legend of the symbols that map uses. Pale squares marked "not explored" come from old fan maps and haven't been confirmed in game.
 * **Search** by room number, room name, shop name or NPC name.
 
 ## Embedding on another site
@@ -39,7 +40,7 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 <iframe src="https://YOURNAME.github.io/RealmDGMap/#/overworld" style="width:100%;height:800px;border:0"></iframe>
 ```
 
-**Option 2: inline.** Copy `map.js`, `map.css`, `map_data.js` and `thumbs/` to your site, then:
+**Option 2: inline.** Copy `map.js`, `map.css`, `icons.png`, `map_data.js` and `thumbs/` to your site, then:
 
 ```html
 <link rel="stylesheet" href="/realm/map.css">
@@ -64,7 +65,7 @@ Every container on the page with `data-realm-map` becomes its own map. `window.R
 
 ## Styling
 
-`map.css` contains only layout: the grid, tile sizes, wall/door borders, tooltip and modal positioning. It sets no colours or fonts, except system `Canvas`/`CanvasText` on layers that have to hide what is under them (popup, tooltip, markers). Add your own stylesheet **after** `map.css`.
+For the overworld, `map.css` is mostly layout: the grid, tile sizes, wall/door borders, tooltip and modal positioning. Dungeon maps (`.rm-plain`) have their own fixed look at the end of the file; their square, frame and wall colours are in `PLAIN` in `map.js`. Add your own stylesheet **after** `map.css`.
 
 Useful hooks:
 
@@ -109,11 +110,11 @@ Keys: `sea grass forest hills desert dunes snow swamp town wasteland water cave 
 
 ## Downloading the thumbnails
 
-`thumbs/` holds a 400×200 screenshot of every room. To grab them all at once, download both zips in `downloads/` (`RealmDGMap_thumbs_part1.zip` and `RealmDGMap_thumbs_part2.zip`) and unzip them into `thumbs/`. They're split in two because GitHub limits files to 100 MB.
+`thumbs/` holds a small 240×108 picture of every explored room. To grab them all at once, download both zips in `downloads/` (`RealmDGMap_thumbs_part1.zip` and `RealmDGMap_thumbs_part2.zip`) and unzip them into `thumbs/`. Together they are about 26 MB.
 
 ## Adding thumbnails
 
-Save a screenshot of a room as `thumbs/{room_id}.jpg`, for example `thumbs/5014.jpg` (around 320×200 works well). No code change is needed. Rooms without one show `thumbs/image-needed.svg`. To point one room at a different file, set its `"thumbnail"` field in `map_data.json`.
+Save a screenshot of a room as `thumbs/{room_id}.jpg`, for example `thumbs/5014.jpg` (240×108, or anything about that shape). No code change is needed. Rooms without one show `thumbs/image-needed.svg`. To point one room at a different file, set its `"thumbnail"` field in `map_data.json`.
 
 ## Adding or editing rooms
 

@@ -71,9 +71,9 @@
 .rm-legend .rm-swatch { width: 22px; height: 16px; flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center; }
 
 /* hover preview */
-.rm-tooltip { background: Canvas; color: CanvasText; position: fixed; z-index: 1000; pointer-events: none; border: 1px solid; padding: 4px; max-width: 260px; }
+.rm-tooltip { background: Canvas; color: CanvasText; position: fixed; z-index: 1000; pointer-events: none; border: 1px solid; padding: 4px; max-width: 262px; }
 .rm-tooltip[hidden] { display: none; }
-.rm-tooltip img { display: block; width: 240px; height: 150px; object-fit: cover; }
+.rm-tooltip img { display: block; width: 250px; height: 112px; object-fit: cover; }
 
 /* click popup */
 .rm-modal { position: fixed; inset: 0; z-index: 1001; display: flex; align-items: center; justify-content: center; }
@@ -81,7 +81,7 @@
 .rm-modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); }
 .rm-modal-box { background: Canvas; color: CanvasText; position: relative; width: min(760px, 94vw); max-height: 90vh; overflow: auto; border: 1px solid; padding: 12px; }
 .rm-modal-close { position: absolute; top: 6px; right: 6px; }
-.rm-modal-thumb { float: left; width: 220px; height: 140px; object-fit: cover; margin: 0 12px 8px 0; border: 1px solid; }
+.rm-modal-thumb { float: left; width: 320px; max-width: 100%; height: 144px; object-fit: cover; margin: 0 12px 8px 0; border: 1px solid; }
 .rm-modal h2 { margin: 0 0 4px; }
 .rm-modal section { clear: both; margin-top: 10px; }
 .rm-modal table { border-collapse: collapse; width: 100%; }
@@ -103,6 +103,59 @@
 .rm-far .rm-num, .rm-far .rm-icons, .rm-far .rm-edge.rm-oneway { display: none; }
 .rm-very-far .rm-markers, .rm-very-far .rm-tile .rm-edge { display: none; }
 .rm-very-far .rm-tile { border-color: transparent; }
+
+/* keep the website's own big full-width buttons and boxes out of the map */
+.rm button, .rm input, .rm select { width: auto; margin: 0; font: 13px/1.2 Tahoma, Verdana, Arial, sans-serif; letter-spacing: 0; }
+.rm button { padding: 3px 9px; border: 1px solid #777; border-radius: 3px; background: #eee; color: #000; text-shadow: none; }
+.rm button:hover { background: #fff; }
+.rm input, .rm select { padding: 3px 6px; border: 1px solid #777; border-radius: 3px; background: #fff; color: #000; }
+.rm .rm-marker { font: 9px/1 Tahoma, sans-serif; padding: 1px 2px; background: Canvas; color: CanvasText; border-radius: 0; }
+.rm .rm-legend ul { padding: 0; }
+
+/* dungeon maps (12 Dec 2026): white page, tan squares in a grey frame, small pictures, like the old Oracle maps */
+.rm.rm-plain { background: #fff; color: #000; font-family: Tahoma, Verdana, Arial, sans-serif; padding: 10px; grid-template-columns: 1fr 200px; }
+.rm-plain a { color: #00c; }
+.rm-plain .rm-title { width: 100%; margin: 4px 0 0; text-align: center; font: normal small-caps 28px/1.1 "Trebuchet MS", Tahoma, sans-serif; letter-spacing: 1px; color: #000; }
+.rm-plain .rm-dungeon { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0 16px; align-items: start; }
+.rm-plain .rm-dungeon[hidden] { display: none; }
+.rm-plain .rm-dungeon-info { grid-column: 2; text-align: center; font-size: 12px; max-width: 460px; }
+.rm-plain .rm-dungeon-info p { margin: 1px 0; color: #000; }
+.rm-plain .rm-where { font: small-caps 18px/1.2 "Trebuchet MS", Tahoma, sans-serif; }
+.rm-plain .rm-red { color: #a00020; }
+.rm-plain .rm-dungeon-info .rm-notes { color: #555; }
+.rm-plain .rm-monsters { grid-row: 1; justify-self: start; margin: 0 8px 8px 0; min-width: 150px; max-width: 340px; max-height: 120px; font-size: 12px; }
+.rm-plain .rm-monsters, .rm-plain .rm-legend { background: #ddd; color: #000; border: 1px solid #000; box-shadow: 5px 5px 0 #a3a3a3; padding: 6px 10px; }
+.rm-plain .rm-monsters h3, .rm-plain .rm-legend h3 { margin: 0 0 4px; text-align: center; font: small-caps 17px/1 "Trebuchet MS", Tahoma, sans-serif; color: #000; }
+.rm-plain .rm-monsters ul { list-style: none; padding: 0; column-gap: 18px; }
+.rm-plain .rm-monsters li { margin: 1px 0; }
+.rm-plain .rm-legend { align-self: start; max-height: 100%; margin: 0 6px 6px 0; }
+.rm-plain .rm-legend ul { margin: 0; }
+.rm-plain .rm-legend li { margin: 3px 0; gap: 8px; }
+.rm-key { flex: none; width: 36px; height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.rm-key svg { border: 1px solid #000; box-sizing: content-box; }
+.rm-key-art, .rm-key-un { width: 36px; height: 28px; border: 1px solid #000; background: #b5a899; --rm-art: 25px; }
+.rm-key-un { background: #f1eeea; height: 22px; }
+.rm-plain .rm-viewport { border: 0; background: #fff; }
+.rm-plain .rm-floornav { justify-content: center; }
+/* the floors sit side by side where there is room */
+.rm-plain .rm-viewport { display: flex; flex-wrap: wrap; justify-content: safe center; align-content: flex-start; align-items: flex-start; gap: 4px 18px; }
+.rm-plain .rm-floor { padding: 0; flex: none; text-align: center; }
+.rm-plain .rm-floor > h3 { margin: 0 0 10px; font-size: 12px; font-weight: normal; color: #000; }
+.rm-plain .rm-gridwrap { padding: calc(var(--rm-tile) * .56); }
+.rm-plain .rm-tile, .rm-plain .rm-tile[data-status] { border: 0; text-align: left; }
+.rm-plain .rm-tile:hover { outline: 2px solid #1f5fb5; outline-offset: -2px; z-index: 2; }
+.rm-plain .rm-num { top: auto; left: auto; right: 2px; bottom: 1px; background: none; color: #4a2d12; font: 9px/1 Tahoma, Verdana, sans-serif; padding: 0; z-index: 1; }
+.rm-arts { position: absolute; inset: 2px 2px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; pointer-events: none;
+           --rm-art: calc(var(--rm-tile) * .62); }
+.rm-arts-2 { --rm-art: calc(var(--rm-tile) * .46); }
+.rm-arts-3, .rm-arts-4 { --rm-art: calc(var(--rm-tile) * .39); }
+.rm-art { flex: none; width: var(--rm-art); height: var(--rm-art); background: url(icons.png) calc(var(--i) * var(--rm-art) * -1) 0 / auto 100% no-repeat; }
+.rm-plain .rm-markers { top: 2px; right: 2px; max-width: 90%; }
+.rm.rm-plain .rm-marker { color: #fff; border: 1px solid #000; font: bold 11px/1 Tahoma, Verdana, sans-serif; padding: 1px 3px; min-width: 15px; border-radius: 2px; }
+.rm-plainlink { stroke: #00a000; stroke-width: 1.5; stroke-dasharray: 4 2; fill: none; color: #00a000; }
+.rm-plain.rm-far .rm-arts { display: flex; inset: 1px; }
+.rm-modal .rm-art { --rm-art: 22px; display: inline-block; vertical-align: middle; margin-right: 4px; }
+@media (max-width: 760px) { .rm.rm-plain { grid-template-columns: 1fr; } .rm-plain .rm-dungeon { display: block; } .rm-plain .rm-monsters { max-width: none; margin: 6px 5px 8px 0; } }
 
 /* background thumbnail preload counter (bottom centre) */
 .rm-preload { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 1000;

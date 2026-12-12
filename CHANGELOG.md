@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12: classic dungeon maps, all room pictures redrawn
+
+* Dungeon maps are drawn like the classic fan maps: tan squares in a grey frame, small symbols (new file `icons.png`), coloured matching letters, and Monsters and Legend boxes. The overworld looks the same as before.
+* All 6,811 explored rooms have a new picture, with scenery at its proper size and place. They are 240×108 and about 26 MB in total.
+* 42 more dungeon rooms: Daemon Home (11), Faery Caverns (3), Fuloran's Abode (2, replacing 5 fan-map rooms), Naktos' Morgue (14) and Targoth's Tomb (12).
+
 ## 2026-12-11: background thumbnail preload
 
 * Once the page has finished loading and the map is drawn, all room thumbnails download in the background, a few at a time at low priority, so the map stays usable while they load.
