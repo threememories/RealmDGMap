@@ -63,7 +63,9 @@
     'lever', 'button', 'riddle_chest', 'chest', 'npc', 'store', 'sign', 'altar', 'fountain', 'sarcophagus',
     'creature_cage', 'torch', 'door', 'skull', 'bone_pile', 'fire', 'stand', 'bed', 'mushroom', 'tent', 'stool'];
   var MAX_ICONS = 5;
-  var ZOOM_MIN = 8, ZOOM_MAX = 160;
+  var ZOOM_MIN = 3, ZOOM_MAX = 160;
+  var WATER = 4;   // squares of sea drawn round the overworld
+  var NOT_CROSSED = '#ff6a00';
   var SIDES = { north: 'n', south: 's', east: 'e', west: 'w' };
   var DELTA = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
   var LINE_TYPES = { teleport: 1, passage: 1, trapdoor: 1, stairs_up: 1, stairs_down: 1, door: 1, open_passage: 1 };
@@ -93,20 +95,32 @@
   }
   function letterColour(s) { var n = 0; for (var i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return LETTERS[(n + LETTERS.length * 99) % LETTERS.length]; }
 
-  function RealmMap(root) {
-    this.root = root;
-    this.src = root.getAttribute('data-src') || 'map_data.json';
-    this.thumbs = root.getAttribute('data-thumbs') || 'thumbs/';
-    this.ext = root.getAttribute('data-thumb-ext') || '.jpg';
-    this.useHash = root.getAttribute('data-hash') !== 'off';
-    this.terrainOn = root.getAttribute('data-terrain') !== 'off';
+  // host: the page's box with the data-... settings. The world map fills it; a dungeon opens in a panel over the world map,
+  // which is a second RealmMap with the first one as its parent.
+  function RealmMap(host, parent) {
+    var root = el('div');
+    this.host = host; this.root = root; this.parent = parent || null;
+    if (parent) {
+      ['thumbs', 'ext', 'terrainOn', 'data'].forEach(function (k) { this[k] = parent[k]; }, this);
+      this.useHash = false;
+      root.className = 'rm' + (this.terrainOn ? ' rm-textured' : '');
+      host.appendChild(root);
+      this.build();
+      return;
+    }
+    host.classList.add('rm-host'); host.textContent = ''; host.appendChild(root);
+    this.src = host.getAttribute('data-src') || 'map_data.json';
+    this.thumbs = host.getAttribute('data-thumbs') || 'thumbs/';
+    this.ext = host.getAttribute('data-thumb-ext') || '.jpg';
+    this.useHash = host.getAttribute('data-hash') !== 'off';
+    this.terrainOn = host.getAttribute('data-terrain') !== 'off';
     if (this.terrainOn) root.classList.add('rm-textured');
-    this.first = root.getAttribute('data-map') || 'overworld';
+    this.first = host.getAttribute('data-map') || 'overworld';
     root.classList.add('rm');
     root.textContent = 'Loading map…';
     var self = this;
     // map_data.js (loaded by a <script> tag) works offline from file://; otherwise fetch the JSON
-    var bundled = root.getAttribute('data-src') ? null : window.REALM_MAP_DATA;
+    var bundled = host.getAttribute('data-src') ? null : window.REALM_MAP_DATA;
     if (bundled) { setTimeout(function () { self.data = bundled; self.build(); self.schedulePreload(); }, 0); return; }
     fetch(this.src).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (d) { self.data = d; self.build(); self.schedulePreload(); })
@@ -132,7 +146,7 @@
   // and shows a small "Preloading" counter at the bottom centre. data-preload="off" disables it.
   RealmMap.prototype.schedulePreload = function () {
     var self = this;
-    if (this.root.getAttribute('data-preload') === 'off' || this.preloadStarted) return;
+    if (this.host.getAttribute('data-preload') === 'off' || this.preloadStarted) return;
     var go = function () {
       var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 200); };
       idle(function () { self.preload(); }, { timeout: 2000 });
@@ -196,19 +210,19 @@
     var maps = Object.keys(d.maps).map(function (k) { return d.maps[k]; });
     maps.sort(function (a, b) { return a.kind === 'overworld' ? -1 : b.kind === 'overworld' ? 1 : a.name.localeCompare(b.name); });
     maps.forEach(function (m) {
-      self.select.appendChild(el('option', { value: m.id, text: m.name + (m.room_count ? '' : ' (no layout yet)') }));
+      self.select.appendChild(el('option', { value: m.id, text: m.name + (!m.room_count ? ' (not mapped yet)' : m.complete === false ? ' (not complete)' : '') }));
     });
-    this.backBtn = el('button', { type: 'button', class: 'rm-back', text: 'Back to Overworld', onclick: function () { self.backToOverworld(); } });
     this.search = el('input', { type: 'search', class: 'rm-search', placeholder: 'Room # or name', 'aria-label': 'Find a room' });
     this.search.addEventListener('keydown', function (e) { if (e.key === 'Enter') self.find(this.value); });
-    var zoomIn = el('button', { type: 'button', text: '+', title: 'Zoom in (or use the mouse wheel)', onclick: function () { self.zoom(1.25); } });
-    var zoomOut = el('button', { type: 'button', text: '−', title: 'Zoom out', onclick: function () { self.zoom(0.8); } });
+    var zoomIn = el('button', { type: 'button', text: '+', title: 'Zoom in (or use the mouse wheel)', onclick: function () { (self.child && !self.panel.hidden ? self.child : self).zoom(1.25); } });
+    var zoomOut = el('button', { type: 'button', text: '−', title: 'Zoom out', onclick: function () { (self.child && !self.panel.hidden ? self.child : self).zoom(0.8); } });
     this.title = el('h2', { class: 'rm-title' });
     this.dungeon = el('div', { class: 'rm-dungeon', hidden: '' });
-    this.floornav = el('nav', { class: 'rm-floornav', 'aria-label': 'Floors' });
     var header = el('header', { class: 'rm-header' }, [
-      el('div', { class: 'rm-toolbar' }, [this.select, this.backBtn, this.search, zoomOut, zoomIn]),
-      this.title, this.dungeon, this.floornav]);
+      el('div', { class: 'rm-toolbar' }, this.parent ? [zoomOut, zoomIn,
+        el('button', { type: 'button', class: 'rm-panel-close', text: '\u00d7 Close', title: 'Back to the world map', onclick: function () { self.parent.go('overworld'); } })]
+        : [this.select, this.search, zoomOut, zoomIn]),
+      this.title, this.statusBox = el('div', { class: 'rm-status' }), this.dungeon]);
     this.viewport = el('div', { class: 'rm-viewport', tabindex: '0' });
     this.legend = this.buildLegend();
     this.tooltip = el('div', { class: 'rm-tooltip', hidden: '' });
@@ -219,11 +233,15 @@
         el('button', { type: 'button', class: 'rm-modal-close', text: '×', 'aria-label': 'Close', onclick: function () { self.closeModal(); } }),
         this.modalBody])]);
     root.append(header, this.viewport, this.legend, this.tooltip, this.modal);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') self.closeModal(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (self.child && !self.panel.hidden && self.child.modal.hidden) self.go('overworld');   // the panel, once no room popup is open in it
+      self.closeModal();
+    });
     this.enablePan();
-    window.addEventListener('resize', function () { if (self.map && self.tileSize() < self.minTile()) { self.setTile(self.minTile()); self.scheduleRedraw(); } });
+    window.addEventListener('resize', function () { if (self.map && (self.fitted || self.tileSize() < self.minTile())) { self.fit(); self.scheduleRedraw(); } });
     if (this.useHash) window.addEventListener('hashchange', function () { self.fromHash(); });
-    if (!(this.useHash && this.fromHash())) this.go(this.first);
+    if (!this.parent && !(this.useHash && this.fromHash())) this.go(this.first);
   };
 
   RealmMap.prototype.buildLegend = function () {
@@ -238,7 +256,7 @@
     var lines = el('ul', null, [
       el('li', null, [sw('rm-sw-wall', { 'data-legend': 'wall' }), 'Solid wall']),
       el('li', null, [sw('rm-sw-open', { 'data-legend': 'open' }), 'Open passage']),
-      el('li', null, [sw('rm-sw-unexplored', { 'data-legend': 'open_not_explored' }), 'Open, not mapped through yet']),
+      el('li', null, [sw('rm-sw-notcrossed'), 'Side not crossed yet']),
       el('li', null, [sw('', null, [el('span', { class: 'rm-edge rm-door n', style: 'position:static;transform:none' })]), 'Door']),
       el('li', null, [sw('', null, ['✕']), 'Kill-to-open barrier']),
       el('li', null, [sw('', null, ['?']), 'Riddle / password door']),
@@ -279,7 +297,8 @@
     add(has.riddle, line(K + 'M17 0V22"/><rect x="14.5" y="5" width="5" height="12" fill="#ffe94a" stroke="#000"/>'), 'Riddle door');
     add(has.kill, line('<path stroke="' + PLAIN.red + '" stroke-width="2" stroke-dasharray="4 2" d="M17 0V22"/>'), 'Kill to open');
     add(has.oneway, line(K + 'M17 0V5M17 17V22"/><path fill="' + PLAIN.red + '" d="M14 6l6 2.5-6 2.5zM14 11.5l6 2.5-6 2.5z"/>'), 'One way');
-    add(has.open_not_explored, line('<path stroke="#777" stroke-width="2" stroke-dasharray="2 3" d="M17 0V22"/>'), 'Not followed yet');
+    add(has.open_not_explored, line('<rect x="13" width="6" height="22" fill="' + NOT_CROSSED + '"/><path fill="' + NOT_CROSSED + '" d="M20 5L30 11L20 17z"/>'), 'Not crossed yet');
+    add((m.to_do || []).some(function (d) { return !d.side; }), el('span', { class: 'rm-key rm-key-door' }), 'Door not opened yet');
     add(Object.keys(this.markers).length, el('span', { class: 'rm-key' }, [el('span', { class: 'rm-marker', style: 'background:' + letterColour('A'), text: 'A' })]), 'Same letter: linked');
     add(m.__lines, line('<path stroke="' + PLAIN.link + '" stroke-width="1.5" stroke-dasharray="4 2" d="M0 11H34"/>'), 'Connection');
     add(has.unexplored, el('span', { class: 'rm-key rm-key-un' }), 'Not explored');
@@ -297,12 +316,13 @@
     var cur = this.tileSize();
     var n = Math.max(this.minTile(), Math.min(ZOOM_MAX, cur * f));
     if (Math.abs(n - cur) < 0.01) return;
+    var full = n <= this.minTile() * 1.001;
     // anchor on the grid of the floor under the cursor
     var F = null, k;
     for (k in this.floorEls) { var r = this.floorEls[k].grid.getBoundingClientRect(); if (!F || (cy >= r.top && cy <= r.bottom)) F = this.floorEls[k]; }
     var before = F ? F.grid.getBoundingClientRect() : vr;
     var gx = (cx - before.left) / cur, gy = (cy - before.top) / cur;
-    this.setTile(n);
+    this.setTile(n); this.fitted = full && this.map.kind === 'overworld';
     var after = F ? F.grid.getBoundingClientRect() : vr;
     v.scrollLeft += after.left + gx * n - cx;
     v.scrollTop += after.top + gy * n - cy;
@@ -311,10 +331,16 @@
   RealmMap.prototype.minTile = function () {
     var w = this.viewport.clientWidth, c = this.cols || 1;
     if (!this.map || !w) return ZOOM_MIN;
-    if (this.map.kind === 'overworld') return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (w - 16) / c));
+    if (this.map.kind === 'overworld') return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, w / (c + 2 * WATER)));
     return Math.max(36, Math.min(54, Math.floor((w - 30) / (c + 2 * PAD))));
   };
+  // zoomed right out: exactly as wide as the window (a scroll bar that appears takes some of that width, so measure again)
+  RealmMap.prototype.fit = function () {
+    this.setTile(this.minTile()); this.setTile(this.minTile());
+    this.fitted = this.map.kind === 'overworld';
+  };
   RealmMap.prototype.setTile = function (n) {
+    this.fitted = false;
     this.root.style.setProperty('--rm-tile', n + 'px');
     this.root.style.setProperty('--rm-wall', Math.max(1, Math.min(3, n / 16)) + 'px');
     this.root.classList.toggle('rm-far', n < 34);
@@ -356,25 +382,43 @@
   RealmMap.prototype.fromHash = function () {
     var m = /^#\/?([\w-]+)(?:\/(\d+))?/.exec(location.hash);
     if (!m || !this.data.maps[m[1]]) return false;
-    if (this.mapId !== m[1]) this.render(m[1]);
-    if (m[2]) this.focus(m[2]);
+    this.show(m[1], m[2]);
     return true;
   };
+  // the world map stays where it is; every other map opens in the panel over it
+  RealmMap.prototype.show = function (mapId, roomId) {
+    var world = this.data.maps.overworld ? 'overworld' : mapId;
+    if (!this.mapId) this.render(world);
+    this.closeModal(); this.hideTip();
+    this.select.value = mapId;
+    if (mapId === world) {
+      if (this.panel) this.panel.hidden = true;
+      if (roomId) this.focus(roomId);
+      return;
+    }
+    if (!this.panel) {
+      this.panelBox = el('div', { class: 'rm-panel-box', role: 'dialog', 'aria-label': 'Dungeon map' });
+      this.panel = el('div', { class: 'rm-panel', hidden: '' }, [el('div', { class: 'rm-panel-back', title: 'Back to the world map', onclick: function () { this.go('overworld'); }.bind(this) }), this.panelBox]);
+      this.host.appendChild(this.panel);
+    }
+    this.panel.style.top = (this.search.parentNode.offsetTop + this.search.parentNode.offsetHeight + 4) + 'px';
+    this.panel.hidden = false;
+    if (!this.child) this.child = new RealmMap(this.panelBox, this);
+    if (this.child.mapId !== mapId) { this.child.render(mapId); this.panelBox.scrollTop = 0; }
+    if (roomId) this.child.focus(roomId);
+  };
+  RealmMap.prototype.openMap = function () { return this.child && !this.panel.hidden ? this.child.mapId : this.mapId; };
   RealmMap.prototype.go = function (mapId, roomId) {
+    if (this.parent) return this.parent.go(mapId, roomId);
     if (this.useHash) {
       var h = '#/' + mapId + (roomId ? '/' + roomId : '');
       if (location.hash !== h) { location.hash = h; return; }
     }
-    if (this.mapId !== mapId) this.render(mapId);
-    if (roomId) this.focus(roomId);
-  };
-  RealmMap.prototype.backToOverworld = function () {
-    var m = this.data.maps[this.mapId];
-    this.go('overworld', m && m.entrance_room && this.data.maps.overworld.rooms[m.entrance_room] ? m.entrance_room : null);
+    this.show(mapId, roomId);
   };
   RealmMap.prototype.find = function (q) {
     q = (q || '').trim(); if (!q) return;
-    var maps = this.data.maps, cur = this.mapId, k;
+    var maps = this.data.maps, cur = this.openMap(), k;
     if (/^\d+$/.test(q)) {
       if (maps[cur].rooms[q]) return this.go(cur, q);
       for (k in maps) if (maps[k].rooms[q]) return this.go(k, q);
@@ -396,18 +440,11 @@
     var s = this.search; setTimeout(function () { s.setCustomValidity(''); }, 1500);
   };
 
-  RealmMap.prototype.showFloor = function (sec, btn) {
-    sec.scrollIntoView({ block: sec.offsetHeight > this.viewport.clientHeight ? 'start' : 'center', inline: 'center', behavior: 'smooth' });
-    Array.prototype.forEach.call(this.root.querySelectorAll('.rm-floor-on, .rm-btn-on'), function (e) { e.classList.remove('rm-floor-on', 'rm-btn-on'); });
-    void sec.offsetWidth;                       // restarts the highlight when the same button is pressed again
-    sec.classList.add('rm-floor-on'); btn.classList.add('rm-btn-on');
-    clearTimeout(this._floorOn);
-    this._floorOn = setTimeout(function () { sec.classList.remove('rm-floor-on'); btn.classList.remove('rm-btn-on'); }, 4000);
-  };
-
   RealmMap.prototype.focus = function (roomId) {
     var t = this.tiles[roomId];
     if (!t) return;
+    // the overworld opens zoomed right out: come closer to show one square
+    if (this.map.kind === 'overworld' && this.tileSize() < 40) { this.setTile(44); this.scheduleRedraw(); }
     var v = this.viewport, vr = v.getBoundingClientRect(), tr = t.getBoundingClientRect();
     v.scrollLeft += tr.left - vr.left - vr.width / 2 + tr.width / 2;
     v.scrollTop += tr.top - vr.top - vr.height / 2 + tr.height / 2;
@@ -424,10 +461,8 @@
     if (!this.worldLegend) this.worldLegend = Array.prototype.slice.call(this.legend.childNodes);
     this.select.value = mapId;
     this.root.setAttribute('data-map-kind', m.kind);
-    this.backBtn.hidden = m.kind === 'overworld';
     this.title.textContent = m.name;
     this.viewport.textContent = '';
-    this.floornav.textContent = '';
     this.closeModal();
 
     var floors = {}, rooms = m.rooms, ids = Object.keys(rooms);
@@ -438,15 +473,17 @@
     var heads = {}; ids.forEach(function (id) { heads[id.length > 3 ? id.slice(0, -3) : ''] = 1; });
     this.numHead = plain && Object.keys(heads).length === 1 ? Object.keys(heads)[0] : '';
     this.renderDungeonHeader(m);
+    this.renderStatus(m);
     var cols = 0;
     Object.keys(floors).forEach(function (f) { var xs = floors[f].map(function (r) { return r.x; }); cols = Math.max(cols, Math.max.apply(null, xs) - Math.min.apply(null, xs) + 1); });
     m.__lines = plain && ids.some(function (id) { return (rooms[id].connections || []).some(function (c) { return self.isLine(rooms[id], c); }); });
     this.legend.textContent = '';
     (plain ? this.buildPlainLegend(m) : this.worldLegend).forEach(function (n) { self.legend.appendChild(n); });
     this.cols = plain ? cols : Math.max(cols, m.cols || 0);
-    this.setTile(Math.max(this.minTile(), (this.zooms || {})[mapId] || (plain ? 0 : 44)));
+    var kept = (this.zooms || {})[mapId], min = this.minTile(), out = !kept || kept <= min * 1.02;
+    this.setTile(out ? min : kept);
     var fids = Object.keys(floors).map(Number).sort(function (a, b) { return a - b; });
-    if (!fids.length) this.viewport.appendChild(el('p', { text: 'No layout has been mapped for this place yet.' }));
+    if (!fids.length) this.viewport.appendChild(el('p', { text: 'This place has not been mapped yet.' }));
     fids.forEach(function (fid) {
       var rs = floors[fid];
       var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -462,10 +499,32 @@
       self.floorEls[fid] = { sec: sec, grid: grid, svg: svg, canvas: canvas, minX: minX, minY: minY, maxX: maxX, maxY: maxY, rooms: rs };
       rs.forEach(function (r) { grid.appendChild(self.renderTile(r, minX, minY)); });
       self.viewport.appendChild(sec);
-      if (label && fids.length > 1) self.floornav.appendChild(el('button', { type: 'button', text: label, title: 'Show ' + label, onclick: function () { self.showFloor(sec, this); } }));
     });
+    if (out) this.fit();
     this.viewport.scrollTop = 0; this.viewport.scrollLeft = 0;
     requestAnimationFrame(function () { self.drawLines(); self.drawTerrain(); });
+  };
+
+  // says plainly whether a map is complete, and lists every side and door that is still to do
+  RealmMap.prototype.renderStatus = function (m) {
+    var b = this.statusBox, self = this, todo = m.to_do || [];
+    b.textContent = ''; b.hidden = m.complete == null;
+    if (b.hidden) return;
+    b.className = 'rm-status ' + (m.complete ? 'rm-done' : 'rm-notdone');
+    var sides = todo.filter(function (d) { return d.side; }), doors = todo.filter(function (d) { return !d.side; }), bits = [];
+    function n(k, one, many) { return k + ' ' + (k === 1 ? one : many); }
+    if (sides.length) bits.push(n(sides.length, 'side', 'sides') + ' not crossed yet');
+    if (doors.length) bits.push(n(doors.length, 'door or stairway', 'doors or stairways') + ' not opened yet');
+    if (!m.room_count) bits.push('not mapped yet');
+    else if (!bits.length && !m.complete) bits.push('only the entrance is known');
+    b.appendChild(el('strong', { text: m.complete ? 'Map complete' : 'Map not complete' }));
+    if (bits.length) b.appendChild(el('span', { text: ': ' + bits.join(', ') + '.' }));
+    if (!todo.length) return;
+    var by = {}, order = [];
+    todo.forEach(function (d) { if (!by[d.room]) { by[d.room] = []; order.push(d.room); } by[d.room].push(d.side || d.way); });
+    b.appendChild(el('div', { class: 'rm-todo' }, ['Still to do: '].concat(order.map(function (id) {
+      return el('button', { type: 'button', text: id + ' ' + by[id].join(', '), title: 'Show room ' + id, onclick: function () { self.focus(id); } });
+    }))));
   };
 
   RealmMap.prototype.renderDungeonHeader = function (m) {
@@ -536,6 +595,7 @@
       style: 'grid-column:' + (r.x - minX + 1) + ';grid-row:' + (r.y - minY + 1)
     });
     if (r.dungeon_link) t.setAttribute('data-dungeon', r.dungeon_link);
+    if ((this.map.to_do || []).some(function (d) { return !d.side && d.room === r.id; })) t.classList.add('rm-todo-door');
     var plain = this.map.kind !== 'overworld';
     t.appendChild(el('span', { class: 'rm-num', text: this.numHead ? r.id.slice(-3) : r.id }));
     if (plain) {
@@ -656,16 +716,18 @@
     Object.keys(this.floorEls).forEach(function (fid) {
       var F = self.floorEls[fid], cv = F.canvas;
       if (!cv) return;
-      var cols = F.maxX - F.minX + 1, rows = F.maxY - F.minY + 1;
+      var world = m.kind === 'overworld', pad = world ? WATER : 0;
+      var cols = F.maxX - F.minX + 1 + 2 * pad, rows = F.maxY - F.minY + 1 + 2 * pad;
       var res = Math.min(T * dpr, 96, Math.sqrt(26e6 / (cols * rows)));   // pixels per tile on the canvas
       res = Math.max(8, Math.floor(res));
       if (cv._res === res && cv._map === m.id) return;
       cv._res = res; cv._map = m.id;
       cv.width = cols * res; cv.height = rows * res;
       var g = cv.getContext('2d');
-      var at = {};
-      F.rooms.forEach(function (r) { at[(r.x - F.minX) + ',' + (r.y - F.minY)] = r; });
-      if (m.kind === 'overworld') { g.fillStyle = TERRAIN.sea; g.fillRect(0, 0, cv.width, cv.height); seaWaves(g, cols, rows, res, at); }
+      var at = {}, wet = {};
+      F.rooms.forEach(function (r) { at[(r.x - F.minX) + ',' + (r.y - F.minY)] = r; wet[(r.x - F.minX + pad) + ',' + (r.y - F.minY + pad)] = r; });
+      if (m.kind === 'overworld') { g.fillStyle = TERRAIN.sea; g.fillRect(0, 0, cv.width, cv.height); seaWaves(g, cols, rows, res, wet); }
+      g.translate(pad * res, pad * res);
       F.rooms.forEach(function (r) { paintGround(g, r, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
       // rivers and roads join the centres of neighbouring squares that have them
       ['road', 'river'].forEach(function (kind) {
@@ -744,7 +806,12 @@
           else if (kind === 'open') {
             if (n) { bar(0, 0.22, w, PLAIN.ink); bar(0.78, 1, w, PLAIN.ink); }
             else for (var i = 0; i < 4; i++) bar(0.28 + i * 0.12, 0.35 + i * 0.12, px * 2, PLAIN.link);
-          } else if (kind === 'open_not_explored') { if (n) { bar(0, 0.22, w, PLAIN.ink); bar(0.78, 1, w, PLAIN.ink); } for (i = 0; i < 4; i++) bar(0.28 + i * 0.12, 0.33 + i * 0.12, px * 2, '#777'); }
+          } else if (kind === 'open_not_explored') { 
+            var ow = Math.max(3, s * 0.1), dir = n && (n.walls || {})[back] === 'open_not_explored' && (r.walls || {})[side] !== 'open_not_explored' ? -1 : 1;
+            bar(0.06, 0.94, ow + 2 * px, PLAIN.ink); bar(0.06 + px / s, 0.94 - px / s, ow, NOT_CROSSED);
+            g.fillStyle = NOT_CROSSED; g.strokeStyle = PLAIN.ink; g.lineWidth = px;
+            g.beginPath(); g.moveTo(dir * (ow / 2 + px), 0.34 * s); g.lineTo(dir * (ow / 2 + s * 0.2), 0.5 * s); g.lineTo(dir * (ow / 2 + px), 0.66 * s); g.closePath(); g.fill(); g.stroke();
+          }
           else if (kind === 'kill_to_open') for (i = 0; i < 7; i++) bar(0.03 + i * 0.14, 0.12 + i * 0.14, px * 2, PLAIN.red);
           else {
             bar(0, 1, w, PLAIN.ink);

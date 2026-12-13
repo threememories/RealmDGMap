@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-12 (2): which dungeons are complete, Daemon Home's other rooms
+
+* Every dungeon says whether its map is complete. Twelve are, and so is the overworld. Open sides and doors that the map doesn't follow yet are marked.
+* Daemon Home has 79 more rooms, 126 in all, each with a picture. Fenris Cave, Imp City and Daemon Home have five more ways between rooms, and Fenris Cave is now complete.
+* A dungeon opens in a panel over the world map. The overworld has water around it and uses the full width, and the area buttons are gone.
+
 ## 2026-12-12: classic dungeon maps, all room pictures redrawn
 
 * Dungeon maps are drawn like the classic fan maps: tan squares in a grey frame, small symbols (new file `icons.png`), coloured matching letters, and Monsters and Legend boxes. The overworld looks the same as before.
