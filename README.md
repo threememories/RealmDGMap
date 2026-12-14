@@ -9,6 +9,7 @@ It is a plain static site with **zero dependencies**: no build step, no framewor
 * `map_data.json` holds all the map data, keyed by map ID.
 * `map_data.js` is the same data as a script, so the map opens offline from disk.
 * `icons.png` holds the small symbols used on the dungeon maps (one row of 48px cells).
+* `ground/` holds the overworld seen from above: 76 pictures of 10 × 10 squares each, named `{column block}_{row block}.webp`, and `all.webp`, the whole land in one small picture that shows first.
 * `thumbs/` holds a small picture of every explored room as `{room_id}.jpg` (240×108).
 * `CHANGELOG.md` explains how this dataset was merged and lists known conflicts.
 
@@ -25,7 +26,7 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 ## Using the map
 
 * **Pan:** drag the map, or scroll. **Zoom:** the mouse wheel (zooms around the cursor), or the − / + buttons. Zoomed far out, room numbers and icons hide so the map reads like a map.
-* **Terrain:** every square is painted by what its room looks like in the game: grassland, forest, hills, desert, dunes, snow, swamp, wasteland, town, lake, cave, and sea around the land, with rivers, roads, buildings, mountains, temples, ruins and dungeon entrances drawn on top.
+* **Terrain:** every square shows its land from above: trees, roads, rivers, roofs and walls, with dungeon entrances marked on top. Without `data-ground` the squares are painted instead, by what each room looks like in the game.
 * **Hover** a tile to see a floating thumbnail preview.
 * **Click** a tile to open the room popup. It shows the thumbnail, name and number, stores and NPCs (including the buildings you can enter from that square), monsters, room objects grouped by type, exits and links, notes, and an **Enter dungeon** button when the room has a dungeon entrance.
 * **Letter markers** (A, B, C…) in a tile's top-right corner pair up stairs and portals between floors. Click one to jump to its other end.
@@ -40,11 +41,11 @@ Deep links work through the URL hash. `#/overworld/5014` opens the overworld on 
 <iframe src="https://YOURNAME.github.io/RealmDGMap/#/overworld" style="width:100%;height:800px;border:0"></iframe>
 ```
 
-**Option 2: inline.** Copy `map.js`, `map.css`, `icons.png`, `map_data.js` and `thumbs/` to your site, then:
+**Option 2: inline.** Copy `map.js`, `map.css`, `icons.png`, `map_data.js`, `ground/` and `thumbs/` to your site, then:
 
 ```html
 <link rel="stylesheet" href="/realm/map.css">
-<div data-realm-map data-thumbs="/realm/thumbs/" style="height:800px"></div>
+<div data-realm-map data-thumbs="/realm/thumbs/" data-ground="/realm/ground/" style="height:800px"></div>
 <script src="/realm/map_data.js"></script>
 <script src="/realm/map.js"></script>
 ```
@@ -56,6 +57,7 @@ Options are set with `data-*` attributes on the container:
 | `data-src` | (none) | URL of a JSON data file to fetch instead of using `map_data.js` (needs a web server) |
 | `data-thumbs` | `thumbs/` | folder of room thumbnails |
 | `data-thumb-ext` | `.jpg` | thumbnail file extension |
+| `data-ground` | (none) | folder of the overworld pictures (`ground/`); leave it out for painted squares |
 | `data-map` | `overworld` | map to open first |
 | `data-terrain` | on | set to `off` for plain, unpainted tiles |
 | `data-hash` | on | set to `off` so the viewer doesn't read or write the page URL hash (useful when embedding more than one map) |

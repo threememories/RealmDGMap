@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14: the overworld seen from above
+
+* Every one of the 5,708 overworld squares has a top-down picture of its land (new folder `ground/`, under 4 MB in all). Dungeon entrances stay marked.
+
 ## 2026-12-12 (2): which dungeons are complete, Daemon Home's other rooms
 
 * Every dungeon says whether its map is complete. Twelve are, and so is the overworld. Open sides and doors that the map doesn't follow yet are marked.

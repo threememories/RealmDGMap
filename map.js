@@ -275,6 +275,9 @@
           el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="18" height="14"><path d="M1 13 L9 1 L17 13 Z" fill="' + TERRAIN.mountain + '"/><path d="M6 5.5 L9 1 L12 5.5 Z" fill="#fff"/></svg>' }), 'Mountains']),
           el('li', null, [el('span', { class: 'rm-swatch', html: '<svg width="16" height="12"><path d="M2 11 L2 7 A6 6 0 0 1 14 7 L14 11 Z" fill="#1b1612" stroke="#7a6f62"/></svg>' }), 'Dungeon entrance'])]));
     }
+    if (terr && this.host.getAttribute('data-ground')) {   // the pictures speak for themselves
+      var mark = terr.lastChild; terr.textContent = ''; terr.appendChild(mark);
+    }
     return el('aside', { class: 'rm-legend' }, [el('h3', { text: 'Legend' }), terr ? el('h4', { text: 'Terrain' }) : null, terr, el('h4', { text: 'Walls & links' }), lines, el('h4', { text: 'Room props' }), props]);
   };
 
@@ -709,6 +712,28 @@
   function rng(seed) { var s = (seed * 2654435761) >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return (s % 10000) / 10000; }; }
   var WATERY = { water: 1 };
 
+  // Top-down pictures of the overworld, in the folder named by data-ground: <column block>_<row block>.webp, each holding
+  // 10 x 10 squares of 64 pixels, the first starting at column 1, row 1. all.webp is the whole land, 12 pixels a square: it
+  // shows first, and the sharp ones take its place. Until it has come the ground is painted as before.
+  var GROUND = { block: 10, size: 64, smallSize: 12 };
+  RealmMap.prototype.ground = function () {
+    var self = this, base = this.host.getAttribute('data-ground');
+    if (!base) return null;
+    if (!this._ground) {
+      var G = this._ground = { blocks: {}, left: 0 }, rooms = this.data.maps.overworld.rooms, want = {};
+      Object.keys(rooms).forEach(function (k) { want[Math.floor((rooms[k].x - 1) / GROUND.block) + '_' + Math.floor((rooms[k].y - 1) / GROUND.block)] = 1; });
+      G.left = Object.keys(want).length;
+      var all = new Image();
+      all.onload = function () { G.small = all; if (G.left) self.scheduleRedraw(); };
+      all.src = base + 'all.webp';
+      Object.keys(want).forEach(function (k) {
+        var i = new Image();
+        i.onload = function () { G.blocks[k] = i; if (!--G.left) self.scheduleRedraw(); };
+        i.src = base + k + '.webp';
+      });
+    }
+    return this._ground.small || !this._ground.left ? this._ground : null;
+  };
   RealmMap.prototype.drawTerrain = function () {
     if (this.floorEls && this.map && this.map.kind !== 'overworld') return this.drawPlain();
     if (!this.terrainOn || !this.floorEls) return;
@@ -720,14 +745,26 @@
       var cols = F.maxX - F.minX + 1 + 2 * pad, rows = F.maxY - F.minY + 1 + 2 * pad;
       var res = Math.min(T * dpr, 96, Math.sqrt(26e6 / (cols * rows)));   // pixels per tile on the canvas
       res = Math.max(8, Math.floor(res));
-      if (cv._res === res && cv._map === m.id) return;
-      cv._res = res; cv._map = m.id;
+      var ground = world && self.ground();                // the top-down pictures, once they are here
+      var stage = ground ? (ground.left ? 1 : 2) : 0;
+      if (cv._res === res && cv._map === m.id && cv._ground === stage) return;
+      cv._res = res; cv._map = m.id; cv._ground = stage;
       cv.width = cols * res; cv.height = rows * res;
       var g = cv.getContext('2d');
       var at = {}, wet = {};
       F.rooms.forEach(function (r) { at[(r.x - F.minX) + ',' + (r.y - F.minY)] = r; wet[(r.x - F.minX + pad) + ',' + (r.y - F.minY + pad)] = r; });
       if (m.kind === 'overworld') { g.fillStyle = TERRAIN.sea; g.fillRect(0, 0, cv.width, cv.height); seaWaves(g, cols, rows, res, wet); }
       g.translate(pad * res, pad * res);
+      if (ground) {
+        g.imageSmoothingQuality = 'high';
+        F.rooms.forEach(function (r) {
+          var c = r.x - 1, w = r.y - 1, G = GROUND, b = ground.blocks[Math.floor(c / G.block) + '_' + Math.floor(w / G.block)];
+          if (!b && ground.small) { g.drawImage(ground.small, c * G.smallSize, w * G.smallSize, G.smallSize, G.smallSize, (r.x - F.minX) * res, (r.y - F.minY) * res, res, res); return; }
+          if (b) g.drawImage(b, (c % G.block) * G.size, (w % G.block) * G.size, G.size, G.size, (r.x - F.minX) * res, (r.y - F.minY) * res, res, res);
+        });
+        F.rooms.forEach(function (r) { if (has(r, 'dungeon')) paintFeatures(g, { id: r.id, status: r.status, features: ['dungeon'] }, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
+        return;
+      }
       F.rooms.forEach(function (r) { paintGround(g, r, (r.x - F.minX) * res, (r.y - F.minY) * res, res); });
       // rivers and roads join the centres of neighbouring squares that have them
       ['road', 'river'].forEach(function (kind) {
